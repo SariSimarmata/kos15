@@ -50,6 +50,10 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
     $routes->post('konfirmasi-tunai/(:num)/konfirmasi', 'Pemilik\KonfirmasiTunai::konfirmasi/$1');
     $routes->post('konfirmasi-tunai/(:num)/tolak', 'Pemilik\KonfirmasiTunai::tolak/$1');
 
+    // Input meteran bulanan (Kartu 9): membuat tagihan listrik_air per penghuni
+    $routes->get('meteran', 'Pemilik\Meteran::index');
+    $routes->post('meteran/simpan', 'Pemilik\Meteran::simpan');
+
     // Info kos dan tarif (tabel info_kos hanya satu baris, jadi hanya ubah)
     $routes->get('info-kos', 'Pemilik\InfoKos::index');
     $routes->post('info-kos/simpan', 'Pemilik\InfoKos::simpan');
@@ -66,6 +70,12 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
     $routes->get('pemesanan', 'Pemesanan::daftar');
     $routes->post('pemesanan/(:num)/setujui', 'Pemesanan::setujui/$1');
     $routes->post('pemesanan/(:num)/tolak', 'Pemesanan::tolak/$1');
+
+    // Kartu 11: perpanjangan dan pembatalan sewa
+    $routes->post('perpanjangan/(:num)/setujui', 'Pemilik\Perpanjangan::setujui/$1');
+    $routes->post('perpanjangan/(:num)/tolak', 'Pemilik\Perpanjangan::tolak/$1');
+    $routes->post('sewa/(:num)/batalkan', 'Pemilik\Perpanjangan::batalkan/$1');
+        $routes->get('perpanjangan', 'Pemilik\DaftarPerpanjangan::index');
 });
 
 // Penghuni
@@ -87,6 +97,9 @@ $routes->group('penghuni', ['filter' => 'peran:penghuni'], static function ($rou
 
     // Masa sewa (Kartu 4 Sprint 4)
     $routes->get('sewa', 'Penghuni\Sewa::index');
+
+    // Kartu 11: ajukan perpanjangan sewa
+    $routes->post('sewa/(:num)/perpanjangan', 'Penghuni\Perpanjangan::ajukan/$1');
 });
 
 // Katalog publik (Kartu 7). Bisa dibuka tanpa login, jadi tanpa filter.
