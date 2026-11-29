@@ -4,11 +4,13 @@ $action = $ubah ? site_url('pemilik/kamar/' . $kamar['id_kamar'] . '/perbarui') 
 $nilai  = static fn (string $kolom) => (string) old($kolom, $kamar[$kolom] ?? '');
 $harga  = $nilai('harga_sewa_tahunan');
 ?>
-<?= $this->extend('layouts/main') ?>
+<?= $this->extend('layouts/pemilik') ?>
 
 <?= $this->section('content') ?>
-<a href="<?= site_url('pemilik/kamar') ?>" class="text-decoration-none">&larr; Kembali ke daftar kamar</a>
-<h1 class="h3 mt-2 mb-3"><?= esc($judul) ?></h1>
+<div class="header-halaman">
+    <a href="<?= site_url('pemilik/kamar') ?>" class="teks-kecil text-decoration-none">&larr; Kembali ke daftar kamar</a>
+    <h1 class="judul-halaman mt-2 mb-0"><?= esc($judul) ?></h1>
+</div>
 
 <?= $this->include('pemilik/kamar/_errors') ?>
 

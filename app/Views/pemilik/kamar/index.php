@@ -1,16 +1,20 @@
-<?= $this->extend('layouts/main') ?>
+<?= $this->extend('layouts/pemilik') ?>
 
 <?= $this->section('content') ?>
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="h3 mb-0"><?= esc($judul) ?></h1>
+<div class="header-halaman d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <div>
+        <h1 class="judul-halaman mb-1"><?= esc($judul) ?></h1>
+        <p class="mb-0">Kelola kamar, harga sewa, dan foto atau video kamar.</p>
+    </div>
     <a href="<?= site_url('pemilik/kamar/tambah') ?>" class="btn btn-primary">+ Tambah Kamar</a>
 </div>
 
 <?= $this->include('pemilik/kamar/_errors') ?>
 
+<div class="card kartu-panel">
 <div class="table-responsive">
-    <table class="table table-bordered table-hover align-middle bg-white">
-        <thead class="table-light">
+    <table class="tabel-kos">
+        <thead>
             <tr>
                 <th>No</th>
                 <th>Nomor Kamar</th>
@@ -30,7 +34,7 @@
                     <td><?= $i + 1 ?></td>
                     <td class="fw-semibold"><?= esc($k['nomor_kamar']) ?></td>
                     <td>
-                        <span class="badge <?= $k['status_kamar'] === 'kosong' ? 'text-bg-success' : 'text-bg-secondary' ?>">
+                        <span class="lencana <?= $k['status_kamar'] === 'kosong' ? 'lencana-hijau' : 'lencana-abu' ?>">
                             <?= esc(ucfirst($k['status_kamar'])) ?>
                         </span>
                     </td>
@@ -50,5 +54,6 @@
             <?php endforeach ?>
         </tbody>
     </table>
+</div>
 </div>
 <?= $this->endSection() ?>
