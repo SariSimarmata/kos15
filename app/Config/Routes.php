@@ -108,12 +108,23 @@ $routes->get('katalog/(:num)/survei', 'Survei::form/$1');
 $routes->post('katalog/(:num)/survei', 'Survei::simpan/$1');
 $routes->get('katalog/survei/(:num)', 'Survei::konfirmasi/$1');
 
+
+// Callback gateway pembayaran (tanpa login, dijaga signature)
+$routes->post('pembayaran/callback-duitku', 'DuitkuCallback::index');
+
 // Fitur calon penghuni yang wajib login (pesan kamar, pantau pengajuan)
 // Kartu 8: /pemesanan/baru/{id_kamar} dipakai tombol "Pesan" di katalog (Kartu 7)
 $routes->group('pemesanan', ['filter' => 'peran:calon_penghuni'], static function ($routes) {
     $routes->get('baru', 'Pemesanan::form');
     $routes->get('baru/(:num)', 'Pemesanan::form/$1');
     $routes->post('/', 'Pemesanan::simpan');
+});
+
+// Notifikasi untuk semua peran yang sudah login
+$routes->group('notifikasi', ['filter' => 'peran:pemilik,penghuni,calon_penghuni'], static function ($routes) {
+    $routes->get('/', 'Notifikasi::index');
+    $routes->get('(:num)/buka', 'Notifikasi::buka/$1');
+    $routes->post('baca-semua', 'Notifikasi::bacaSemua');
 });
 
 // Status Pengajuan juga boleh dibuka penghuni, supaya pemesanan yang sudah disetujui
