@@ -69,6 +69,19 @@ class TagihanModel extends Model
         'lewat_jatuh_tempo' => 'Lewat jatuh tempo',
     ];
 
+    /** Filter lantai (Kartu 6): kunci URL ?lantai= beserta labelnya. */
+    public const LANTAI = [
+        'semua' => 'Semua',
+        '1'     => 'Lantai 1',
+        '2'     => 'Lantai 2',
+    ];
+
+    /** Nilai ?lantai= yang tidak dikenal dianggap semua lantai. Hasil: '1', '2', atau 'semua'. */
+    public static function lantaiValid(?string $lantai): string
+    {
+        return array_key_exists((string) $lantai, self::LANTAI) ? (string) $lantai : 'semua';
+    }
+
     // ------------------------------------------------------------------
     //  Aturan skema sewa (murni, tanpa database)
     // ------------------------------------------------------------------
@@ -311,7 +324,7 @@ class TagihanModel extends Model
      * Seluruh tagihan untuk halaman pemilik, dengan nama penghuni dan nomor kamar.
      * $filter: semua | belum_lunas | lewat_jatuh_tempo (nilai lain dianggap semua).
      */
-    public function daftarPemilik(string $filter, string $hariIni): array
+    public function daftarPemilik(string $filter, string $hariIni, string $lantai = 'semua'): array
     {
         $builder = $this->db->table('tagihan t')
             ->select('t.*, p.nama AS nama_penghuni, p.username, k.nomor_kamar')
@@ -327,12 +340,47 @@ class TagihanModel extends Model
                 ->where('t.tanggal_jatuh_tempo <', $hariIni);
         }
 
+        if ($lantai === '1' || $lantai === '2') {
+            $builder->where('k.lantai', (int) $lantai);
+        }
+
         return $builder
             ->orderBy("CASE WHEN t.status_tagihan = 'belum_bayar' THEN 0 ELSE 1 END", 'ASC', false)
             ->orderBy("CASE WHEN t.status_tagihan = 'belum_bayar' THEN t.tanggal_jatuh_tempo END", 'ASC', false)
             ->orderBy('t.tanggal_jatuh_tempo', 'DESC')
             ->orderBy('t.id_tagihan', 'DESC')
             ->get()->getResultArray();
+    }
+
+    /**
+     * Jumlah tagihan per lantai untuk tombol filter lantai, mengikuti filter status yang sedang aktif
+     * (belum_lunas / lewat_jatuh_tempo / semua), sehingga angka cocok dengan isi tabel.
+     *
+     * @return array{semua: int, 1: int, 2: int}
+     */
+    public function jumlahPerLantai(string $filter, string $hariIni): array
+    {
+        $builder = $this->db->table('tagihan t')
+            ->select('k.lantai, COUNT(*) AS n')
+            ->join('sewa s', 's.id_sewa = t.id_sewa')
+            ->join('pemesanan m', 'm.id_pemesanan = s.id_pemesanan')
+            ->join('kamar k', 'k.id_kamar = m.id_kamar')
+            ->groupBy('k.lantai');
+
+        if ($filter === 'belum_lunas') {
+            $builder->where('t.status_tagihan', 'belum_bayar');
+        } elseif ($filter === 'lewat_jatuh_tempo') {
+            $builder->where('t.status_tagihan', 'belum_bayar')
+                ->where('t.tanggal_jatuh_tempo <', $hariIni);
+        }
+
+        $hasil = ['semua' => 0, 1 => 0, 2 => 0];
+        foreach ($builder->get()->getResultArray() as $b) {
+            $hasil[(int) $b['lantai']] = (int) $b['n'];
+            $hasil['semua'] += (int) $b['n'];
+        }
+
+        return $hasil;
     }
 
     /**

@@ -24,7 +24,8 @@ DROP TABLE IF EXISTS notifikasi;
 DROP TABLE IF EXISTS tagihan_bulanan;
 DROP TABLE IF EXISTS kunjungan_menginap;
 DROP TABLE IF EXISTS piket;
-DROP TABLE IF EXISTS laporan_kerusakan;
+DROP TABLE IF EXISTS aduan;
+DROP TABLE IF EXISTS biaya_bersama;
 DROP TABLE IF EXISTS pengajuan_perpanjangan;
 DROP TABLE IF EXISTS pembayaran;
 DROP TABLE IF EXISTS tagihan;
@@ -64,11 +65,15 @@ CREATE TABLE pengguna (
 CREATE TABLE kamar (
   id_kamar           INT           NOT NULL AUTO_INCREMENT,
   nomor_kamar        VARCHAR(10)   NOT NULL,
+  lantai             TINYINT       NOT NULL COMMENT '1 atau 2. Dipakai filter tagihan per lantai',
+  ukuran             VARCHAR(20)   NOT NULL COMMENT 'Mis. 3 x 4 m',
+  jenis_dinding      VARCHAR(50)   NOT NULL,
   fasilitas          TEXT          NOT NULL,
   harga_sewa_tahunan DECIMAL(12,2) NOT NULL,
   status_kamar       ENUM('kosong','terisi') NOT NULL DEFAULT 'kosong',
   PRIMARY KEY (id_kamar),
   CONSTRAINT chk_kamar_harga CHECK (harga_sewa_tahunan > 0),
+  CONSTRAINT chk_kamar_lantai CHECK (lantai IN (1, 2)),
   UNIQUE KEY uq_kamar_nomor (nomor_kamar)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -93,6 +98,7 @@ CREATE TABLE info_kos (
   id_info                   INT           NOT NULL AUTO_INCREMENT,
   lokasi                    VARCHAR(255)  NOT NULL,
   jadwal_pengingat          VARCHAR(50)   NOT NULL COMMENT 'Hari sebelum jatuh tempo, mis. 7,3,1',
+  jadwal_terlambat          VARCHAR(50)   NOT NULL DEFAULT '1,3,7' COMMENT 'Hari setelah jatuh tempo, mis. 1,3,7',
   no_whatsapp               VARCHAR(15)   NOT NULL,
   tarif_listrik_per_kwh     DECIMAL(12,2) NOT NULL,
   tarif_air_per_m3          DECIMAL(12,2) NOT NULL,
@@ -131,6 +137,7 @@ CREATE TABLE pemesanan (
   tanggal_mulai_sewa DATE     NOT NULL,
   tanggal_pengajuan  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   status_pengajuan   ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  alasan_penolakan   TEXT      NULL COMMENT 'Wajib diisi pemilik saat menolak (Kartu 4)',
   PRIMARY KEY (id_pemesanan),
   KEY idx_pemesanan_pengguna (id_pengguna),
   KEY idx_pemesanan_kamar (id_kamar),
@@ -234,6 +241,7 @@ CREATE TABLE pengajuan_perpanjangan (
   id_sewa              INT  NOT NULL,
   tanggal_perpanjangan DATE NOT NULL,
   `status`             ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  alasan_penolakan     TEXT NULL,
   PRIMARY KEY (id_perpanjangan),
   KEY idx_perpanjangan_sewa (id_sewa),
   CONSTRAINT fk_perpanjangan_sewa FOREIGN KEY (id_sewa)
@@ -241,32 +249,46 @@ CREATE TABLE pengajuan_perpanjangan (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- 13. laporan_kerusakan  (pengguna 1 : N laporan_kerusakan)
+-- 13. aduan  (pengguna 1 : N aduan)
 -- ---------------------------------------------------------------------
-CREATE TABLE laporan_kerusakan (
-  id_laporan        INT          NOT NULL AUTO_INCREMENT,
-  id_pengguna       INT          NOT NULL,
-  deskripsi         TEXT         NOT NULL,
-  foto              VARCHAR(255) NOT NULL,
-  tanggal_lapor     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  status_perbaikan  ENUM('dilaporkan','diproses','selesai') NOT NULL DEFAULT 'dilaporkan',
-  catatan_perbaikan TEXT         NULL,
-  foto_perbaikan    VARCHAR(255) NULL,
-  tanggal_selesai   DATETIME     NULL,
-  PRIMARY KEY (id_laporan),
-  KEY idx_laporan_pengguna (id_pengguna),
-  CONSTRAINT fk_laporan_pengguna FOREIGN KEY (id_pengguna)
+CREATE TABLE aduan (
+  id_aduan        INT          NOT NULL AUTO_INCREMENT,
+  id_pengguna     INT          NOT NULL,
+  kategori        VARCHAR(50)  NOT NULL COMMENT 'Kategori kerusakan: listrik, air, bangunan, furnitur, fasilitas umum, lainnya',
+  deskripsi       TEXT         NOT NULL,
+  foto            VARCHAR(255) NOT NULL,
+  tanggal_aduan   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  status_aduan    ENUM('dilaporkan','diproses','selesai') NOT NULL DEFAULT 'dilaporkan',
+  tanggapan       TEXT         NULL,
+  foto_tanggapan  VARCHAR(255) NULL,
+  tanggal_selesai DATETIME     NULL,
+  PRIMARY KEY (id_aduan),
+  KEY idx_aduan_pengguna (id_pengguna),
+  CONSTRAINT fk_aduan_pengguna FOREIGN KEY (id_pengguna)
     REFERENCES pengguna (id_pengguna) ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ---------------------------------------------------------------------
--- 14. piket  (sewa 1 : N piket, piket 0..1 : 0..1 tagihan denda)
---     id_tagihan terisi hanya jika penghuni didenda karena tidak piket
--- ---------------------------------------------------------------------
+CREATE TABLE biaya_bersama (
+  id_biaya          INT           NOT NULL AUTO_INCREMENT,
+  periode           DATE          NOT NULL COMMENT 'Tanggal 1 pada bulan biaya',
+  jenis             ENUM('listrik','air','sampah') NOT NULL,
+  cakupan           ENUM('lantai_1','lantai_2','semua') NOT NULL COMMENT 'Listrik per lantai; air dan sampah semua',
+  meteran_awal      DECIMAL(12,2) NULL,
+  meteran_akhir     DECIMAL(12,2) NULL,
+  total_biaya       DECIMAL(12,2) NOT NULL,
+  jumlah_penanggung INT           NOT NULL,
+  tanggal_catat     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_biaya),
+  UNIQUE KEY uq_biaya_periode_jenis_cakupan (periode, jenis, cakupan),
+  CONSTRAINT chk_biaya_penanggung CHECK (jumlah_penanggung > 0),
+  CONSTRAINT chk_biaya_meteran CHECK (meteran_akhir IS NULL OR meteran_awal IS NULL OR meteran_akhir >= meteran_awal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE piket (
   id_piket      INT          NOT NULL AUTO_INCREMENT,
   id_sewa       INT          NOT NULL,
   id_tagihan    INT          NULL,
+  area          VARCHAR(50)  NOT NULL DEFAULT 'Area umum',
   tanggal_piket DATE         NOT NULL,
   foto_piket    VARCHAR(255) NULL,
   waktu_piket   DATETIME     NULL COMMENT 'Waktu penghuni mengunggah bukti',
@@ -331,49 +353,49 @@ CREATE TABLE tagihan_bulanan (
 
 -- ---------------------------------------------------------------------
 -- 17. notifikasi  (pengguna 1 : N notifikasi,
---     tagihan 0..1 : N notifikasi, laporan_kerusakan 0..1 : N notifikasi)
+--     tagihan 0..1 : N notifikasi, aduan 0..1 : N notifikasi)
 --     id_tagihan terisi untuk notifikasi tagihan, denda, pembayaran
---     id_laporan terisi untuk notifikasi aduan
+--     id_aduan terisi untuk notifikasi aduan
 --     keduanya kosong untuk pemesanan, piket, perpanjangan, meteran
 -- ---------------------------------------------------------------------
 CREATE TABLE notifikasi (
-  id_notifikasi    INT      NOT NULL AUTO_INCREMENT,
-  id_pengguna      INT      NOT NULL,
-  id_tagihan       INT      NULL,
-  id_laporan       INT      NULL,
-  jenis_notifikasi ENUM('tagihan','denda','pembayaran','aduan','pemesanan','piket','perpanjangan','meteran') NOT NULL,
-  pesan            TEXT     NOT NULL,
-  waktu_kirim      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  status_baca      TINYINT(1) NOT NULL DEFAULT 0 COMMENT '0 = belum dibaca, 1 = sudah',
+  id_notifikasi    INT         NOT NULL AUTO_INCREMENT,
+  id_pengguna      INT         NOT NULL,
+  id_tagihan       INT         NULL,
+  id_aduan         INT         NULL,
+  jenis_notifikasi VARCHAR(50) NOT NULL COMMENT 'Mis. tagihan, denda, pembayaran, aduan, pemesanan, piket, perpanjangan, meteran',
+  pesan            TEXT        NOT NULL,
+  waktu_kirim      DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  status_baca      TINYINT(1)  NOT NULL DEFAULT 0 COMMENT '0 = belum dibaca, 1 = sudah',
+  status_wa        ENUM('menunggu','terkirim','gagal') NULL,
+  waktu_kirim_wa   DATETIME    NULL,
+  keterangan_wa    TEXT        NULL,
   PRIMARY KEY (id_notifikasi),
   KEY idx_notifikasi_pengguna (id_pengguna, status_baca),
   KEY idx_notifikasi_tagihan (id_tagihan),
-  KEY idx_notifikasi_laporan (id_laporan),
+  KEY idx_notifikasi_aduan (id_aduan),
   CONSTRAINT fk_notifikasi_pengguna FOREIGN KEY (id_pengguna)
     REFERENCES pengguna (id_pengguna) ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT fk_notifikasi_tagihan FOREIGN KEY (id_tagihan)
     REFERENCES tagihan (id_tagihan) ON UPDATE CASCADE ON DELETE SET NULL,
-  CONSTRAINT fk_notifikasi_laporan FOREIGN KEY (id_laporan)
-    REFERENCES laporan_kerusakan (id_laporan) ON UPDATE CASCADE ON DELETE SET NULL
+  CONSTRAINT fk_notifikasi_aduan FOREIGN KEY (id_aduan)
+    REFERENCES aduan (id_aduan) ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- =====================================================================
---  DATA AWAL
--- =====================================================================
 
--- Password semua akun: password123
 INSERT INTO pengguna (id_pengguna, nama, username, `password`, no_hp, `role`) VALUES
 (1, 'Pak Hasan',     'pemilik',  '$2y$10$hayXO/Lz7wVZTo6UY.akEujuXuDtdxh8wujL0t6brEocWpTv.z6ZO', '081200000001', 'pemilik'),
 (3, 'Budi Santoso',  'budi',     '$2y$10$hayXO/Lz7wVZTo6UY.akEujuXuDtdxh8wujL0t6brEocWpTv.z6ZO', '081200000003', 'penghuni'),
 (4, 'Sari Lestari',  'sari',     '$2y$10$hayXO/Lz7wVZTo6UY.akEujuXuDtdxh8wujL0t6brEocWpTv.z6ZO', '081200000004', 'penghuni'),
-(5, 'Rina Wulandari','rina',     '$2y$10$hayXO/Lz7wVZTo6UY.akEujuXuDtdxh8wujL0t6brEocWpTv.z6ZO', '081200000005', 'calon_penghuni');
+(5, 'Rina Wulandari','rina',     '$2y$10$hayXO/Lz7wVZTo6UY.akEujuXuDtdxh8wujL0t6brEocWpTv.z6ZO', '081200000005', 'calon_penghuni'),
+(6, 'Dimas Pratama', 'dimas',    '$2y$10$hayXO/Lz7wVZTo6UY.akEujuXuDtdxh8wujL0t6brEocWpTv.z6ZO', '081300000001', 'calon_penghuni');
 
-INSERT INTO kamar (id_kamar, nomor_kamar, fasilitas, harga_sewa_tahunan, status_kamar) VALUES
-(1, 'K-01', 'Kasur, lemari, meja belajar, kamar mandi dalam', 7200000.00, 'terisi'),
-(2, 'K-02', 'Kasur, lemari, meja belajar, kamar mandi dalam', 7200000.00, 'terisi'),
-(3, 'K-03', 'Kasur, lemari, kamar mandi luar',                6000000.00, 'kosong'),
-(4, 'K-04', 'Kasur, lemari, kamar mandi luar',                6000000.00, 'kosong'),
-(5, 'K-05', 'Kasur, lemari, meja belajar, AC, kamar mandi dalam', 9600000.00, 'kosong');
+INSERT INTO kamar (id_kamar, nomor_kamar, lantai, ukuran, jenis_dinding, fasilitas, harga_sewa_tahunan, status_kamar) VALUES
+(1, 'K-01', 1, '3 x 4 m', 'Tembok bata',  'Kasur, lemari, meja belajar, kamar mandi dalam', 7200000.00, 'terisi'),
+(2, 'K-02', 2, '3 x 4 m', 'Tembok bata',  'Kasur, lemari, meja belajar, kamar mandi dalam', 7200000.00, 'terisi'),
+(3, 'K-03', 1, '3 x 3 m', 'Tembok bata',  'Kasur, lemari, kamar mandi luar',                6000000.00, 'kosong'),
+(4, 'K-04', 2, '3 x 3 m', 'Tembok bata',  'Kasur, lemari, kamar mandi luar',                6000000.00, 'kosong'),
+(5, 'K-05', 2, '4 x 4 m', 'Tembok bata',  'Kasur, lemari, meja belajar, AC, kamar mandi dalam', 9600000.00, 'kosong');
 
 INSERT INTO media_kamar (id_kamar, jenis, `file`) VALUES
 (1, 'foto',  'kamar/k01_1.jpg'),
@@ -385,18 +407,19 @@ INSERT INTO media_kamar (id_kamar, jenis, `file`) VALUES
 (5, 'foto',  'kamar/k05_1.jpg'),
 (5, 'video', 'kamar/k05_tur.mp4');
 
-INSERT INTO info_kos (id_info, lokasi, jadwal_pengingat, no_whatsapp, tarif_listrik_per_kwh, tarif_air_per_m3, denda_piket_per_hari, tarif_menginap_per_hari, batas_menginap_per_minggu) VALUES
-(1, 'Jl. Almamater No. 10, Padang Bulan, Medan', '7,3,1', '081200000001', 1500.00, 5000.00, 20000.00, 5000.00, 3);
+INSERT INTO info_kos (id_info, lokasi, jadwal_pengingat, jadwal_terlambat, no_whatsapp, tarif_listrik_per_kwh, tarif_air_per_m3, denda_piket_per_hari, tarif_menginap_per_hari, batas_menginap_per_minggu) VALUES
+(1, 'Jl. Almamater No. 10, Padang Bulan, Medan', '7,3,1', '1,3,7', '081200000001', 1500.00, 5000.00, 20000.00, 5000.00, 3);
 
 INSERT INTO survei_kamar (id_kamar, nama_calon, no_hp, tanggal_pengajuan, tanggal_survei, waktu_survei) VALUES
 (3, 'Dimas Pratama', '081300000001', '2026-11-15 10:12:00', '2026-11-22', '10:00:00'),
 (5, 'Rina Wulandari', '081200000005', '2026-11-16 19:40:00', '2026-11-23', '15:30:00');
 
 -- Budi & Sari sudah disetujui, Rina masih menunggu
-INSERT INTO pemesanan (id_pemesanan, id_pengguna, id_kamar, tanggal_mulai_sewa, tanggal_pengajuan, status_pengajuan) VALUES
-(1, 3, 1, '2026-08-01', '2026-07-20 09:00:00', 'approved'),
-(2, 4, 2, '2026-09-01', '2026-08-18 14:30:00', 'approved'),
-(3, 5, 5, '2026-12-01', '2026-11-17 20:05:00', 'pending');
+INSERT INTO pemesanan (id_pemesanan, id_pengguna, id_kamar, tanggal_mulai_sewa, tanggal_pengajuan, status_pengajuan, alasan_penolakan) VALUES
+(1, 3, 1, '2026-08-01', '2026-07-20 09:00:00', 'approved', NULL),
+(2, 4, 2, '2026-09-01', '2026-08-18 14:30:00', 'approved', NULL),
+(3, 5, 5, '2026-12-01', '2026-11-17 20:05:00', 'pending', NULL),
+(4, 6, 3, '2026-11-25', '2026-11-16 11:20:00', 'rejected', 'Kamar K-03 sudah dipesan penghuni lain untuk tanggal tersebut.');
 
 INSERT INTO sewa (id_sewa, id_pemesanan, tanggal_mulai, tanggal_berakhir, status_sewa) VALUES
 (1, 1, '2026-08-01', '2027-07-31', 'aktif'),
@@ -429,18 +452,17 @@ INSERT INTO pengunjung (id_pengunjung, nama_pengunjung, no_identitas, no_hp) VAL
 INSERT INTO pengajuan_perpanjangan (id_sewa, tanggal_perpanjangan, `status`) VALUES
 (1, '2027-08-01', 'pending');
 
-INSERT INTO laporan_kerusakan (id_laporan, id_pengguna, deskripsi, foto, tanggal_lapor, status_perbaikan, catatan_perbaikan, foto_perbaikan, tanggal_selesai) VALUES
-(1, 3, 'Keran kamar mandi bocor terus.', 'laporan/lap_001.jpg', '2026-10-05 07:45:00', 'selesai',  'Keran sudah diganti baru.', 'laporan/perbaikan_001.jpg', '2026-10-06 15:00:00'),
-(2, 4, 'Lampu kamar mati.',              'laporan/lap_002.jpg', '2026-11-18 21:10:00', 'dilaporkan', NULL, NULL, NULL);
+INSERT INTO aduan (id_aduan, id_pengguna, kategori, deskripsi, foto, tanggal_aduan, status_aduan, tanggapan, foto_tanggapan, tanggal_selesai) VALUES
+(1, 3, 'air',     'Keran kamar mandi bocor terus.', 'aduan/adu_001.jpg', '2026-10-05 07:45:00', 'selesai',    'Keran sudah diganti baru.', 'aduan/tanggapan_001.jpg', '2026-10-06 15:00:00'),
+(2, 4, 'listrik', 'Lampu kamar mati.',              'aduan/adu_002.jpg', '2026-11-18 21:10:00', 'dilaporkan', NULL, NULL, NULL);
 
--- Denda piket Budi (tidak piket 14 Nov) -> tagihan baru di tabel tagihan
 INSERT INTO tagihan (id_tagihan, id_sewa, jenis_tagihan, jumlah_tagihan, tanggal_jatuh_tempo, status_tagihan) VALUES
 (6, 1, 'denda_piket', 20000.00, '2026-11-21', 'belum_bayar');
 
-INSERT INTO piket (id_sewa, id_tagihan, tanggal_piket, foto_piket, waktu_piket, status_piket, catatan_admin) VALUES
-(1, NULL, '2026-11-07', 'piket/piket_001.jpg', '2026-11-07 18:20:00', 'selesai',     NULL),
-(1, 6,    '2026-11-14', NULL,                  NULL,                  'tidak_piket', 'Tidak ada bukti piket sampai akhir hari.'),
-(2, NULL, '2026-11-21', NULL,                  NULL,                  'terjadwal',   NULL);
+INSERT INTO piket (id_sewa, id_tagihan, area, tanggal_piket, foto_piket, waktu_piket, status_piket, catatan_admin) VALUES
+(1, NULL, 'Dapur',        '2026-11-07', 'piket/piket_001.jpg', '2026-11-07 18:20:00', 'selesai',     NULL),
+(1, 6,    'Kamar mandi',  '2026-11-14', NULL,                  NULL,                  'tidak_piket', 'Tidak ada bukti piket sampai akhir hari.'),
+(2, NULL, 'Teras',        '2026-11-21', NULL,                  NULL,                  'terjadwal',   NULL);
 
 -- Tamu Sari (sewa 2) menginap 1 malam di bulan Oktober
 INSERT INTO kunjungan_menginap (id_kunjungan, id_pengunjung, id_sewa, tanggal_masuk, tanggal_keluar) VALUES
@@ -451,7 +473,7 @@ INSERT INTO kunjungan_menginap (id_kunjungan, id_pengunjung, id_sewa, tanggal_ma
 INSERT INTO tagihan_bulanan (id_sewa, id_tagihan, id_kunjungan, periode, tagihan_listrik, tagihan_air, tagihan_sampah, tagihan_pengunjung) VALUES
 (2, 5, 1, '2026-10', 90000.00, 25000.00, 7500.00, 5000.00);
 
-INSERT INTO notifikasi (id_pengguna, id_tagihan, id_laporan, jenis_notifikasi, pesan, waktu_kirim, status_baca) VALUES
+INSERT INTO notifikasi (id_pengguna, id_tagihan, id_aduan, jenis_notifikasi, pesan, waktu_kirim, status_baca) VALUES
 (4, 5,    NULL, 'tagihan',   'Tagihan listrik & air Oktober Rp127.500 jatuh tempo 25 Nov 2026 (H-7).', '2026-11-18 08:00:00', 0),
 (3, 6,    NULL, 'denda',     'Kamu dikenai denda piket Rp20.000 untuk jadwal 14 Nov 2026.',           '2026-11-15 08:00:00', 1),
 (3, NULL, 1,    'aduan',     'Laporan "Keran kamar mandi bocor" sudah selesai diperbaiki.',          '2026-10-06 15:05:00', 1),

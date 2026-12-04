@@ -167,11 +167,11 @@ class LaporanPemilikModel extends Model
     // ------------------------------------------------------------------
 
     /** Tagihan belum bayar yang lewat jatuh tempo, paling lama terlambat di atas. */
-    public function tunggakan(string $hariIni): array
+    public function tunggakan(string $hariIni, string $lantai = 'semua'): array
     {
         $h = $this->db->escape($hariIni);
 
-        return $this->db->table('tagihan t')
+        $builder = $this->db->table('tagihan t')
             ->select("t.id_tagihan, t.jenis_tagihan, t.jumlah_tagihan, t.tanggal_jatuh_tempo, "
                 . "p.nama AS nama_penghuni, p.username, p.no_hp, k.nomor_kamar, "
                 . "DATEDIFF({$h}, t.tanggal_jatuh_tempo) AS hari_terlambat", false)
@@ -180,16 +180,43 @@ class LaporanPemilikModel extends Model
             ->join('pengguna p', 'p.id_pengguna = m.id_pengguna')
             ->join('kamar k', 'k.id_kamar = m.id_kamar')
             ->where('t.status_tagihan', 'belum_bayar')
-            ->where('t.tanggal_jatuh_tempo <', $hariIni)
+            ->where('t.tanggal_jatuh_tempo <', $hariIni);
+
+        // Kartu 6: filter lantai kamar
+        if ($lantai === '1' || $lantai === '2') {
+            $builder->where('k.lantai', (int) $lantai);
+        }
+
+        return $builder
             ->orderBy('t.tanggal_jatuh_tempo', 'ASC')
             ->orderBy('t.id_tagihan', 'ASC')
             ->get()->getResultArray();
     }
 
-    /** @return array{jumlah: int, total: int, penghuni: int} */
-    public function ringkasanTunggakan(string $hariIni): array
+    /** Jumlah tunggakan per lantai untuk tombol filter. @return array{semua: int, 1: int, 2: int} */
+    public function jumlahTunggakanPerLantai(string $hariIni): array
     {
-        $daftar = $this->tunggakan($hariIni);
+        $hasil = ['semua' => 0, 1 => 0, 2 => 0];
+        foreach ($this->db->table('tagihan t')
+            ->select('k.lantai, COUNT(*) AS n')
+            ->join('sewa s', 's.id_sewa = t.id_sewa')
+            ->join('pemesanan m', 'm.id_pemesanan = s.id_pemesanan')
+            ->join('kamar k', 'k.id_kamar = m.id_kamar')
+            ->where('t.status_tagihan', 'belum_bayar')
+            ->where('t.tanggal_jatuh_tempo <', $hariIni)
+            ->groupBy('k.lantai')
+            ->get()->getResultArray() as $b) {
+            $hasil[(int) $b['lantai']] = (int) $b['n'];
+            $hasil['semua'] += (int) $b['n'];
+        }
+
+        return $hasil;
+    }
+
+    /** @return array{jumlah: int, total: int, penghuni: int} */
+    public function ringkasanTunggakan(string $hariIni, string $lantai = 'semua'): array
+    {
+        $daftar = $this->tunggakan($hariIni, $lantai);
         $total  = 0;
         foreach ($daftar as $t) {
             $total += (int) round((float) $t['jumlah_tagihan']);

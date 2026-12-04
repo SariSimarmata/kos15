@@ -303,6 +303,18 @@ class Pemesanan extends BaseController
                 ->with('gagal', 'Pemesanan ' . $nomor . ' sudah diproses sebelumnya.');
         }
 
+        // Kartu 4: alasan wajib diisi (minimal 5 huruf), tidak boleh hanya spasi
+        $alasan = trim((string) $this->request->getPost('alasan_penolakan'));
+        if (mb_strlen($alasan) < PemesananModel::MIN_ALASAN) {
+            return redirect()->back()->withInput()->with(
+                'gagal',
+                'Alasan penolakan wajib diisi, minimal ' . PemesananModel::MIN_ALASAN . ' huruf.'
+            );
+        }
+        if (mb_strlen($alasan) > 500) {
+            return redirect()->back()->withInput()->with('gagal', 'Alasan penolakan maksimal 500 karakter.');
+        }
+
         $kamar = model(KamarModel::class)->find((int) $pemesanan['id_kamar']);
 
         $db = db_connect();
@@ -312,7 +324,7 @@ class Pemesanan extends BaseController
             $this->harusBerhasil($db->table('pemesanan')
                 ->where('id_pemesanan', $idPemesanan)
                 ->where('status_pengajuan', 'pending')
-                ->update(['status_pengajuan' => 'rejected']), 'ubah status pemesanan');
+                ->update(['status_pengajuan' => 'rejected', 'alasan_penolakan' => $alasan]), 'ubah status pemesanan');
             if ($db->affectedRows() !== 1) {
                 $db->transRollback();
 
@@ -323,7 +335,7 @@ class Pemesanan extends BaseController
             $this->kirimNotifikasi(
                 (int) $pemesanan['id_pengguna'],
                 'Pemesanan kamar ' . ($kamar['nomor_kamar'] ?? '-') . ' ditolak oleh pemilik. '
-                . 'Kamu bisa memesan kamar lain yang masih kosong.'
+                . 'Alasan: ' . rtrim($alasan, '.') . '. Kamu bisa memesan kamar lain yang masih kosong.'
             );
 
             $db->transComplete();

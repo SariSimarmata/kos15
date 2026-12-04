@@ -21,14 +21,17 @@ class Tagihan extends BaseController
             $filter = 'semua';
         }
 
+        $lantai  = TagihanModel::lantaiValid($this->request->getGet('lantai'));
         $model   = model(TagihanModel::class);
         $hariIni = TagihanModel::hariIni();
 
         return view('pemilik/tagihan/index', [
             'judul'     => 'Tagihan',
             'filter'    => $filter,
+            'lantai'    => $lantai,
+            'perLantai' => $model->jumlahPerLantai($filter, $hariIni),
             'hariIni'   => $hariIni,
-            'tagihan'   => $model->daftarPemilik($filter, $hariIni),
+            'tagihan'   => $model->daftarPemilik($filter, $hariIni, $lantai),
             'ringkasan' => $model->ringkasan($hariIni),
         ]);
     }

@@ -21,7 +21,7 @@ class NotifikasiModel extends Model
     protected $allowedFields    = [
         'id_pengguna',
         'id_tagihan',
-        'id_laporan',
+        'id_aduan',
         'jenis_notifikasi',
         'pesan',
         'waktu_kirim',
@@ -40,8 +40,8 @@ class NotifikasiModel extends Model
     /** Jenis yang boleh membawa id_tagihan. */
     private const JENIS_TAGIHAN = ['tagihan', 'denda', 'pembayaran'];
 
-    /** Jenis yang boleh membawa id_laporan. */
-    private const JENIS_LAPORAN = ['aduan'];
+    /** Jenis yang boleh membawa id_aduan. */
+    private const JENIS_ADUAN = ['aduan'];
 
     /**
      * Mengirim (menyimpan) satu notifikasi ke pengguna.
@@ -55,7 +55,7 @@ class NotifikasiModel extends Model
      * @param string   $jenis      Salah satu dari NotifikasiModel::JENIS
      * @param string   $pesan      Isi notifikasi
      * @param int|null $idTagihan  Opsional, hanya untuk jenis tagihan, denda, pembayaran
-     * @param int|null $idLaporan  Opsional, hanya untuk jenis aduan
+     * @param int|null $idAduan  Opsional, hanya untuk jenis aduan
      * @param string|null $waktuKirim Opsional (Y-m-d H:i:s WIB), dipakai uji pengingat --tanggal
      *
      * @return int ID notifikasi yang baru dibuat
@@ -67,7 +67,7 @@ class NotifikasiModel extends Model
         string $jenis,
         string $pesan,
         ?int $idTagihan = null,
-        ?int $idLaporan = null,
+        ?int $idAduan = null,
         ?string $waktuKirim = null
     ): int {
         if (! in_array($jenis, self::JENIS, true)) {
@@ -83,14 +83,14 @@ class NotifikasiModel extends Model
             throw new InvalidArgumentException('id_tagihan hanya untuk notifikasi tagihan, denda, atau pembayaran.');
         }
 
-        if ($idLaporan !== null && ! in_array($jenis, self::JENIS_LAPORAN, true)) {
-            throw new InvalidArgumentException('id_laporan hanya untuk notifikasi aduan.');
+        if ($idAduan !== null && ! in_array($jenis, self::JENIS_ADUAN, true)) {
+            throw new InvalidArgumentException('id_aduan hanya untuk notifikasi aduan.');
         }
 
         $this->insert([
             'id_pengguna'      => $idPengguna,
             'id_tagihan'       => $idTagihan,
-            'id_laporan'       => $idLaporan,
+            'id_aduan'       => $idAduan,
             'jenis_notifikasi' => $jenis,
             'pesan'            => $pesan,
             // appTimezone = UTC, jadi waktu dibuat eksplisit dalam WIB supaya lonceng menampilkan jam yang benar

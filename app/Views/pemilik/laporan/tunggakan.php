@@ -17,10 +17,21 @@ use App\Models\TagihanModel;
 </div>
 
 <div class="card kartu-panel">
+    <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter lantai">
+        <?php foreach (TagihanModel::LANTAI as $kunci => $labelLantai): ?>
+            <a href="<?= site_url('pemilik/tunggakan') . ($kunci === 'semua' ? '' : '?lantai=' . $kunci) ?>"
+                class="chip-filter <?= $lantai === (string) $kunci ? 'aktif' : '' ?>" <?= $lantai === (string) $kunci ? 'aria-current="true"' : '' ?>>
+                <?= esc($labelLantai) ?> <span class="angka-filter"><?= (int) $perLantai[$kunci] ?></span>
+            </a>
+        <?php endforeach; ?>
+    </div>
+
     <?php if ($daftar === []): ?>
         <div class="kosong-panel">
             <i class="bi bi-check-circle" aria-hidden="true"></i>
-            <p class="mb-0">Tidak ada tunggakan. Semua tagihan yang jatuh tempo sudah lunas.</p>
+            <p class="mb-0"><?= $lantai === 'semua'
+                ? 'Tidak ada tunggakan. Semua tagihan yang jatuh tempo sudah lunas.'
+                : 'Tidak ada tunggakan di Lantai ' . esc($lantai) . '.' ?></p>
         </div>
     <?php else: ?>
         <div class="table-responsive">

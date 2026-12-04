@@ -22,12 +22,29 @@ $pesanKosong = [
     </p>
 </div>
 
+<?php
+// Kartu 6: filter status dan filter lantai saling digabung lewat query string
+$urlTagihan = static function (string $f, string $l): string {
+    $q = array_filter(['filter' => $f === 'semua' ? '' : $f, 'lantai' => $l === 'semua' ? '' : $l], static fn ($v) => $v !== '');
+
+    return site_url('pemilik/tagihan') . ($q === [] ? '' : '?' . http_build_query($q));
+};
+?>
 <div class="card kartu-panel">
     <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter tagihan">
         <?php foreach (TagihanModel::FILTER as $kunci => $labelFilter): ?>
-            <a href="<?= site_url('pemilik/tagihan') . ($kunci === 'semua' ? '' : '?filter=' . $kunci) ?>"
+            <a href="<?= $urlTagihan($kunci, $lantai) ?>"
                 class="chip-filter <?= $filter === $kunci ? 'aktif' : '' ?>" <?= $filter === $kunci ? 'aria-current="true"' : '' ?>>
                 <?= esc($labelFilter) ?> <span class="angka-filter"><?= (int) $ringkasan[$kunci]['jumlah'] ?></span>
+            </a>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-2" role="group" aria-label="Filter lantai">
+        <?php foreach (TagihanModel::LANTAI as $kunci => $labelLantai): ?>
+            <a href="<?= $urlTagihan($filter, (string) $kunci) ?>"
+                class="chip-filter <?= $lantai === (string) $kunci ? 'aktif' : '' ?>" <?= $lantai === (string) $kunci ? 'aria-current="true"' : '' ?>>
+                <?= esc($labelLantai) ?> <span class="angka-filter"><?= (int) $perLantai[$kunci] ?></span>
             </a>
         <?php endforeach; ?>
     </div>

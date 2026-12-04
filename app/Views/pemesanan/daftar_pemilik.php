@@ -199,17 +199,43 @@ $urlDetail = static fn (int $id): string => site_url('pemilik/pemesanan') . '?st
             <?php if ($pending): ?>
                 <p class="teks-kecil mb-0">Pelunasan wajib dibayar sebelum tanggal mulai sewa. Jika tidak, sewa dapat dibatalkan.</p>
 
-                <div class="d-flex gap-3">
-                    <form action="<?= site_url('pemilik/pemesanan/' . (int) $d['id_pemesanan'] . '/tolak') ?>" method="post" class="flex-fill"
-                        onsubmit="return confirm('Tolak pemesanan <?= esc($nomor, 'js') ?>?');">
-                        <?= csrf_field() ?>
-                        <button type="submit" class="btn btn-tolak w-100"><i class="bi bi-x-lg me-2" aria-hidden="true"></i>Tolak</button>
-                    </form>
+                <form id="form-tolak" action="<?= site_url('pemilik/pemesanan/' . (int) $d['id_pemesanan'] . '/tolak') ?>" method="post"
+                    class="<?= old('alasan_penolakan') !== null ? '' : 'd-none' ?>">
+                    <?= csrf_field() ?>
+                    <label for="alasan_penolakan" class="form-label fw-semibold">Alasan penolakan <span class="text-danger">*</span></label>
+                    <textarea id="alasan_penolakan" name="alasan_penolakan" class="form-control" rows="3" minlength="5" maxlength="500" required
+                        placeholder="Tulis alasan agar calon penghuni tahu (minimal 5 huruf)"><?= esc((string) old('alasan_penolakan')) ?></textarea>
+                    <div class="d-flex gap-2 mt-2">
+                        <button type="button" class="btn btn-outline-secondary flex-fill" id="batal-tolak">Batal</button>
+                        <button type="submit" class="btn btn-tolak flex-fill"
+                            onclick="return this.form.reportValidity() && confirm('Tolak pemesanan <?= esc($nomor, 'js') ?>?');">Kirim Penolakan</button>
+                    </div>
+                </form>
+
+                <div class="d-flex gap-3" id="aksi-pemesanan">
+                    <button type="button" class="btn btn-tolak flex-fill" id="buka-tolak"><i class="bi bi-x-lg me-2" aria-hidden="true"></i>Tolak</button>
                     <form action="<?= site_url('pemilik/pemesanan/' . (int) $d['id_pemesanan'] . '/setujui') ?>" method="post" class="flex-fill">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-primary btn-aksi w-100"><i class="bi bi-check2 me-2" aria-hidden="true"></i>Setujui</button>
                     </form>
                 </div>
+                <script>
+                    (function () {
+                        var form = document.getElementById('form-tolak'), aksi = document.getElementById('aksi-pemesanan');
+                        var tampil = function (buka) {
+                            form.classList.toggle('d-none', !buka);
+                            aksi.classList.toggle('d-none', buka);
+                            if (buka) { document.getElementById('alasan_penolakan').focus(); }
+                        };
+                        document.getElementById('buka-tolak').addEventListener('click', function () { tampil(true); });
+                        document.getElementById('batal-tolak').addEventListener('click', function () { tampil(false); });
+                        if (!form.classList.contains('d-none')) { aksi.classList.add('d-none'); }
+                    })();
+                </script>
+            <?php endif; ?>
+
+            <?php if ($d['status_pengajuan'] === 'rejected' && !empty($d['alasan_penolakan'])): ?>
+                <div class="kotak-merah"><strong>Alasan penolakan:</strong> <?= esc($d['alasan_penolakan']) ?></div>
             <?php endif; ?>
         </section>
     <?php endif; ?>

@@ -5,25 +5,26 @@ namespace App\Models;
 use CodeIgniter\Model;
 
 /**
- * Model tabel `laporan_kerusakan`
- * Laporan kerusakan fasilitas.
+ * Model tabel `aduan`
+ * Aduan kerusakan fasilitas dari penghuni.
  */
-class LaporanKerusakanModel extends Model
+class AduanModel extends Model
 {
-    protected $table            = 'laporan_kerusakan';
-    protected $primaryKey       = 'id_laporan';
+    protected $table            = 'aduan';
+    protected $primaryKey       = 'id_aduan';
     protected $useAutoIncrement = true;
     protected $returnType       = 'array';
     protected $useSoftDeletes   = false;
     protected $protectFields    = true;
     protected $allowedFields    = [
         'id_pengguna',
+        'kategori',
         'deskripsi',
         'foto',
-        'tanggal_lapor',
-        'status_perbaikan',
-        'catatan_perbaikan',
-        'foto_perbaikan',
+        'tanggal_aduan',
+        'status_aduan',
+        'tanggapan',
+        'foto_tanggapan',
         'tanggal_selesai',
     ];
 

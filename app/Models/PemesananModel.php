@@ -22,10 +22,14 @@ class PemesananModel extends Model
         'tanggal_mulai_sewa',
         'tanggal_pengajuan',
         'status_pengajuan',
+        'alasan_penolakan',
     ];
 
     // Tabel tidak memiliki kolom created_at / updated_at
     protected $useTimestamps = false;
+
+    /** Panjang minimal alasan penolakan (Kartu 4). */
+    public const MIN_ALASAN = 5;
 
     /** Nomor pemesanan sebagai bukti booking, contoh: PSN-00012 (Kartu 8). */
     public static function nomor(int $idPemesanan): string

@@ -24,6 +24,27 @@ $harga  = $nilai('harga_sewa_tahunan');
                        value="<?= esc($nilai('nomor_kamar')) ?>" placeholder="contoh: K-06">
             </div>
 
+            <div class="row g-3 mb-3">
+                <div class="col-sm-4">
+                    <label for="lantai" class="form-label">Lantai</label>
+                    <select class="form-select" id="lantai" name="lantai" required>
+                        <?php foreach ([1, 2] as $l): ?>
+                            <option value="<?= $l ?>" <?= (string) $nilai('lantai') === (string) $l ? 'selected' : '' ?>>Lantai <?= $l ?></option>
+                        <?php endforeach ?>
+                    </select>
+                </div>
+                <div class="col-sm-4">
+                    <label for="ukuran" class="form-label">Ukuran</label>
+                    <input type="text" class="form-control" id="ukuran" name="ukuran" maxlength="20" required
+                           value="<?= esc($nilai('ukuran')) ?>" placeholder="contoh: 3 x 4 m">
+                </div>
+                <div class="col-sm-4">
+                    <label for="jenis_dinding" class="form-label">Jenis Dinding</label>
+                    <input type="text" class="form-control" id="jenis_dinding" name="jenis_dinding" maxlength="50" required
+                           value="<?= esc($nilai('jenis_dinding')) ?>" placeholder="contoh: Tembok bata">
+                </div>
+            </div>
+
             <div class="mb-3">
                 <label for="fasilitas" class="form-label">Fasilitas</label>
                 <textarea class="form-control" id="fasilitas" name="fasilitas" rows="3" required

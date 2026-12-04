@@ -16,7 +16,7 @@ class KamarModel extends Model
     protected $returnType       = 'array';
     protected $useSoftDeletes   = false;
     protected $protectFields    = true;
-    protected $allowedFields    = ['nomor_kamar', 'fasilitas', 'harga_sewa_tahunan', 'status_kamar'];
+    protected $allowedFields    = ['nomor_kamar', 'lantai', 'ukuran', 'jenis_dinding', 'fasilitas', 'harga_sewa_tahunan', 'status_kamar'];
     protected $useTimestamps    = false;
 
     /**
@@ -35,6 +35,19 @@ class KamarModel extends Model
                 'label' => 'Nomor kamar',
                 'rules' => 'required|max_length[10]|' . $unik,
                 'errors' => ['is_unique' => 'Nomor kamar sudah dipakai kamar lain.'],
+            ],
+            'lantai' => [
+                'label' => 'Lantai',
+                'rules' => 'required|in_list[1,2]',
+                'errors' => ['in_list' => 'Lantai harus 1 atau 2.'],
+            ],
+            'ukuran' => [
+                'label' => 'Ukuran',
+                'rules' => 'required|max_length[20]',
+            ],
+            'jenis_dinding' => [
+                'label' => 'Jenis dinding',
+                'rules' => 'required|max_length[50]',
             ],
             'fasilitas' => [
                 'label' => 'Fasilitas',

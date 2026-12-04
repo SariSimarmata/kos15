@@ -191,6 +191,9 @@ class Kamar extends BaseController
     {
         return [
             'nomor_kamar'        => trim((string) $this->request->getPost('nomor_kamar')),
+            'lantai'             => (string) $this->request->getPost('lantai'),
+            'ukuran'             => trim((string) $this->request->getPost('ukuran')),
+            'jenis_dinding'      => trim((string) $this->request->getPost('jenis_dinding')),
             'fasilitas'          => trim((string) $this->request->getPost('fasilitas')),
             'harga_sewa_tahunan' => (string) $this->request->getPost('harga_sewa_tahunan'),
             'status_kamar'       => (string) $this->request->getPost('status_kamar'),

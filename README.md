@@ -102,7 +102,7 @@ git push -u origin fitur/nama-kartu
 | `pembayaran.metode`                  | `qris`, `tunai`                                              |
 | `pembayaran.status_pembayaran`       | `menunggu`, `berhasil`, `kedaluwarsa`, `gagal`, `ditolak`    |
 | `piket.status_piket`                 | `terjadwal`, `menunggu_verifikasi`, `selesai`, `tidak_piket` |
-| `laporan_kerusakan.status_perbaikan` | `dilaporkan`, `diproses`, `selesai`                          |
+| `aduan.status_aduan`                  | `dilaporkan`, `diproses`, `selesai`                          |
 | `pengumuman.jenis`                   | `pengumuman`, `peraturan`                                    |
 
 Catatan: `notifikasi.jenis_notifikasi` bertipe VARCHAR(50), bukan ENUM.

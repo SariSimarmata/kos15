@@ -307,7 +307,7 @@ class Penghuni extends BaseController
                 }
                 $db->table('sewa')->whereIn('id_sewa', $idSewa)->delete();
             }
-            $db->table('laporan_kerusakan')->where('id_pengguna', $id)->delete();
+            $db->table('aduan')->where('id_pengguna', $id)->delete();
             $db->table('pemesanan')->where('id_pengguna', $id)->delete();
             $db->table('notifikasi')->where('id_pengguna', $id)->delete();
             $db->table('pengguna')->where('id_pengguna', $id)->delete();
