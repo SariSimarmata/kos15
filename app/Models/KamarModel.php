@@ -6,7 +6,7 @@ use CodeIgniter\Model;
 
 /**
  * Katalog kamar kos.
- * Isi kamar hanya 4 kolom: nomor_kamar, fasilitas, harga_sewa_tahunan, status_kamar.
+ * Kolom: nomor_kamar, lantai, ukuran, jenis_dinding, fasilitas, harga_sewa_tahunan, status_kamar.
  */
 class KamarModel extends Model
 {
