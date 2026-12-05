@@ -17,7 +17,7 @@ use DateTimeZone;
  * 3. Halaman tujuan saat diklik       -> tujuan()
  *
  * Contoh pemakaian dari kartu lain:
- *   (new NotifikasiService())->laporanKerusakan($idLaporan, session('nama'), 'K-02', 'Lampu kamar mati');
+ *   (new NotifikasiService())->laporanKerusakan($idLaporan, session('nama'), '102', 'Lampu kamar mati');
  */
 class NotifikasiService
 {

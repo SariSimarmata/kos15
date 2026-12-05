@@ -27,7 +27,7 @@ composer install
 copy .env.example .env      # Windows (Mac/Linux: cp)
 ```
 
-1. Buat database kosong bernama `kos15` di phpMyAdmin.
+1. Buat database kosong bernama `db_kos` di phpMyAdmin.
 2. Buka `.env`, sesuaikan username dan password MySQL di laptop masing-masing.
 3. Jalankan server:
 
@@ -255,7 +255,7 @@ Penghuni membayar tagihan dengan **QRIS dinamis**: nominal diambil otomatis dari
    MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxxxxxx
    MIDTRANS_IS_PRODUCTION=false
    ```
-3. **Siapkan database.** Import `kos15.sql` di phpMyAdmin. Tabel `pembayaran` dan `notifikasi` sudah ada di file itu, jadi tidak perlu migrate. Pastikan `database.default.database` di `.env` sama dengan nama database hasil import (`db_kos`).
+3. **Siapkan database.** Import `kos15.sql` di phpMyAdmin. Tabel `pembayaran` dan `notifikasi` sudah ada di file itu, jadi tidak perlu migrate. Import akan menghapus lalu membuat ulang semua tabel `db_kos`, jadi backup dulu bila ada data penting. Nomor kamar memakai 101-109 (lantai 1) dan 201-210 (lantai 2). Pastikan `database.default.database` di `.env` sama dengan nama database hasil import (`db_kos`).
 4. **Jalankan server:** `php spark serve` (http://localhost:8080).
 5. **Buka ngrok** supaya Midtrans bisa memanggil laptopmu:
    ```bash
@@ -342,10 +342,10 @@ Contoh uji dengan data `kos15.sql` (tagihan 5 milik `sari`, jatuh tempo 25 Nov 2
 
 ```php
 $notif = new \App\Libraries\NotifikasiService();
-$notif->pemesananBaru('PSN-00003', 'Rina Wulandari', 'K-05', '2026-12-01');
-$notif->pembayaranTunai($idTagihan, 'Budi Santoso', 'K-01', 20000);
-$notif->perpanjanganBaru('Budi Santoso', 'K-01', '2027-08-01');
-$notif->laporanKerusakan($idLaporan, 'Sari Lestari', 'K-02', 'Lampu kamar mati');
+$notif->pemesananBaru('PSN-00003', 'Rina Wulandari', '201', '2026-12-01');
+$notif->pembayaranTunai($idTagihan, 'Budi Santoso', '101', 20000);
+$notif->perpanjanganBaru('Budi Santoso', '101', '2027-08-01');
+$notif->laporanKerusakan($idLaporan, 'Sari Lestari', '102', 'Lampu kamar mati');
 ```
 
 Setiap fungsi mengirim ke semua akun pemilik. Klik notifikasi (lonceng atau halaman `/notifikasi`) akan menandainya **sudah dibaca** lalu membuka halaman terkait. Jika halaman itu belum dibuat, pengguna kembali ke `/notifikasi`.
