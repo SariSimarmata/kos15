@@ -72,6 +72,18 @@ $total = array_sum($jumlah);
                                     <a href="<?= site_url('pemilik/piket/' . $p['id_piket'] . '/foto') ?>" target="_blank" rel="noopener"
                                         class="btn btn-sm btn-outline-primary">Lihat foto</a>
                                 <?php endif; ?>
+                                <?php if ($p['status_piket'] === 'menunggu_konfirmasi'): ?>
+                                    <form action="<?= site_url('pemilik/piket/' . $p['id_piket'] . '/terima') ?>" method="post" class="d-inline">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn btn-sm btn-primary">Terima</button>
+                                    </form>
+                                    <form action="<?= site_url('pemilik/piket/' . $p['id_piket'] . '/tolak') ?>" method="post" class="d-flex gap-1 justify-content-end mt-1">
+                                        <?= csrf_field() ?>
+                                        <input type="text" name="catatan" class="form-control form-control-sm w-auto" maxlength="200" required
+                                            placeholder="Alasan ditolak" aria-label="Alasan menolak foto <?= esc($p['nama']) ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Tolak</button>
+                                    </form>
+                                <?php endif; ?>
                                 <?php if ($p['status_piket'] === 'terjadwal'): ?>
                                     <a href="<?= site_url('pemilik/piket/' . $p['id_piket'] . '/ubah') ?>" class="btn btn-sm btn-outline-primary">Ubah</a>
                                 <?php endif; ?>

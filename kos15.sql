@@ -321,7 +321,7 @@ CREATE TABLE `piket` (
   `tanggal_piket` DATE NOT NULL,
   `foto_piket`    VARCHAR(255) DEFAULT NULL,
   `waktu_piket`   DATETIME DEFAULT NULL COMMENT 'Waktu penghuni mengunggah bukti',
-  `status_piket`  ENUM('terjadwal','selesai','terlambat') NOT NULL DEFAULT 'terjadwal',
+  `status_piket`  ENUM('terjadwal','menunggu_konfirmasi','selesai','terlambat') NOT NULL DEFAULT 'terjadwal',
   `catatan_admin` TEXT DEFAULT NULL,
   PRIMARY KEY (`id_piket`),
   UNIQUE KEY `uq_piket_tagihan` (`id_tagihan`),

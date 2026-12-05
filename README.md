@@ -444,3 +444,19 @@ Catatan:
 - Tabel `pembayaran` tidak punya kolom alasan penolakan, jadi alasan dikirim lewat notifikasi ke penghuni.
 - `tanggal_bayar` untuk tunai diisi waktu pengajuan, lalu diganti waktu konfirmasi saat berhasil. `order_id` berawalan `TUNAI-` dipakai sebagai nomor bukti.
 - Test case: `docs/05_test_case.csv` (5 skenario: ajukan, konfirmasi, tolak, ajukan ganda, bukti tampil). Akun uji dari `kos15.sql`: `pemilik`, `budi`, `sari` (kata sandi `password123`).
+
+## Denda Piket (Kartu 9)
+
+**Aturan:** satu denda per piket yang terlewat, sebesar `info_kos.denda_piket_per_hari`. Tidak bertambah per hari.
+
+- Terlewat = status `terjadwal`, tanpa foto, dan tanggal piket sudah lewat.
+- Pemilik memeriksa foto di `pemilik/piket`: **Terima** (selesai) atau **Tolak** (catatan wajib).
+- Ditolak pada hari piket: penghuni bisa kirim ulang. Ditolak sesudahnya: langsung didenda.
+- Denda jatuh tempo 3 hari setelah dibuat (23.59 WIB) dan dibayar seperti tagihan lain.
+- Database lama: jalankan `sql/status_piket_menunggu.sql` sekali.
+
+```
+php spark piket:denda                        # jalankan sekali sehari
+php spark piket:denda --coba                 # hanya tampilkan
+php spark piket:denda --tanggal 2026-12-13   # uji seolah-olah hari ini 13 Des (data denda benar-benar dibuat)
+```

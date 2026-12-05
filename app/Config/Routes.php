@@ -73,6 +73,9 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
     $routes->get('piket/(:num)/ubah', 'Pemilik\Piket::ubah/$1');
     $routes->post('piket/(:num)/perbarui', 'Pemilik\Piket::perbarui/$1');
     $routes->get('piket/(:num)/foto', 'Pemilik\Piket::foto/$1');
+    // Kartu 9 (piket): terima atau tolak foto
+    $routes->post('piket/(:num)/terima', 'Pemilik\Piket::terima/$1');
+    $routes->post('piket/(:num)/tolak', 'Pemilik\Piket::tolak/$1');
 
     // Kartu 8: persetujuan pemesanan
     $routes->get('pemesanan', 'Pemesanan::daftar');
