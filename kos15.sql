@@ -311,6 +311,26 @@ CREATE TABLE `rincian_biaya` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
+-- laporan_kerusakan (Kartu 7: kategori aduan, foto boleh kosong)
+-- ---------------------------------------------------------------------
+CREATE TABLE `laporan_kerusakan` (
+  `id_laporan`        INT          NOT NULL AUTO_INCREMENT,
+  `id_pengguna`       INT          NOT NULL,
+  `kategori`          ENUM('kerusakan','kebisingan','kekhawatiran','lainnya') NOT NULL DEFAULT 'kerusakan',
+  `deskripsi`         TEXT         NOT NULL,
+  `foto`              VARCHAR(255) NULL,
+  `tanggal_lapor`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `status_perbaikan`  ENUM('dilaporkan','diproses','selesai') NOT NULL DEFAULT 'dilaporkan',
+  `catatan_perbaikan` TEXT         NULL,
+  `foto_perbaikan`    VARCHAR(255) NULL,
+  `tanggal_selesai`   DATETIME     NULL,
+  PRIMARY KEY (`id_laporan`),
+  KEY `idx_laporan_pengguna` (`id_pengguna`),
+  CONSTRAINT `fk_laporan_pengguna` FOREIGN KEY (`id_pengguna`)
+    REFERENCES `pengguna` (`id_pengguna`) ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
 -- 14. piket  (relasi 15: sewa 1:N, relasi 16: tagihan 1:1 (FK di sini, UNIQUE))
 -- ---------------------------------------------------------------------
 CREATE TABLE `piket` (
