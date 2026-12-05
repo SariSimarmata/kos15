@@ -21,7 +21,7 @@ class Menu extends BaseConfig
         'pemilik/penghuni'    => 'Penghuni',
         'pemilik/tagihan'     => 'Tagihan',
         'pemilik/piket'       => 'Piket',
-        'pemilik/kerusakan'   => 'Kerusakan',
+        'pemilik/kerusakan'   => 'Aduan',
         'pemilik/pengumuman'  => 'Pengumuman',
         'pemilik/info-kos'    => 'Info Kos',
     ];
@@ -31,7 +31,7 @@ class Menu extends BaseConfig
         'penghuni/riwayat'    => 'Riwayat Bayar',
         'penghuni/piket'      => 'Piket',
         'penghuni/pengunjung' => 'Pengunjung',
-        'penghuni/kerusakan'  => 'Lapor Kerusakan',
+        'penghuni/kerusakan'  => 'Aduan',
         'penghuni/sewa'       => 'Masa Sewa',
         'pengumuman'          => 'Pengumuman',
     ];
