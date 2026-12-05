@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\PemesananAturan;
 use App\Models\KamarModel;
 use App\Models\NotifikasiModel;
 use App\Models\PemesananModel;
@@ -9,7 +10,6 @@ use App\Models\PenggunaModel;
 use App\Models\SewaModel;
 use CodeIgniter\HTTP\RedirectResponse;
 use DateTime;
-use DateTimeZone;
 use Throwable;
 
 /**
@@ -21,8 +21,6 @@ use Throwable;
  */
 class Pemesanan extends BaseController
 {
-    private const ZONA_WAKTU = 'Asia/Jakarta';
-
     protected $helpers = ['tanggal'];
 
     // ------------------------------------------------------------------
@@ -54,7 +52,9 @@ class Pemesanan extends BaseController
             'kamarKosong'      => $kamarKosong,
             'terpilih'         => $terpilih,
             'infoKamarTerisi'  => $infoKamarTerisi,
-            'tanggalMinimal'   => $this->hariIni()->format('Y-m-d'),
+            'tanggalMinimal'   => PemesananAturan::tanggalPalingCepat(),
+            'minHari'          => PemesananAturan::MIN_HARI_SEBELUM_MULAI,
+            'pesanTanggal'     => PemesananAturan::pesanPalingCepat(),
         ]);
     }
 
@@ -83,9 +83,11 @@ class Pemesanan extends BaseController
         $idKamar = (int) $this->request->getPost('id_kamar');
         $tanggal = (string) $this->request->getPost('tanggal_mulai_sewa');
 
-        if ($tanggal < $this->hariIni()->format('Y-m-d')) {
+        // Kartu 3: paling cepat hari ini + 3 hari (WIB). Aturan sama dengan yang dipakai form.
+        $alasanTanggal = PemesananAturan::alasanTanggalDitolak($tanggal);
+        if ($alasanTanggal !== null) {
             return redirect()->back()->withInput()
-                ->with('errors', ['tanggal_mulai_sewa' => 'Tanggal mulai sewa tidak boleh di masa lalu.']);
+                ->with('errors', ['tanggal_mulai_sewa' => $alasanTanggal]);
         }
 
         $idPengguna = (int) session('id_pengguna');
@@ -375,11 +377,5 @@ class Pemesanan extends BaseController
         if ($hasil === false) {
             throw new \RuntimeException('Langkah gagal: ' . $langkah);
         }
-    }
-
-    /** Hari ini menurut waktu Indonesia barat (server memakai UTC). */
-    private function hariIni(): DateTime
-    {
-        return new DateTime('today', new DateTimeZone(self::ZONA_WAKTU));
     }
 }

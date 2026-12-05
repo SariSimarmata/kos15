@@ -130,7 +130,13 @@ class Auth extends BaseController
             'role' => 'calon_penghuni',
         ]);
 
-        return redirect()->to('login')->with('sukses', 'Registrasi berhasil. Silakan masuk.');
+        // redirect_url (diisi PeranFilter saat tamu menekan Pesan Kamar) tetap di session,
+        // jadi setelah masuk pengguna kembali ke kamar yang tadi dipilih.
+        $pesanSukses = session('redirect_url')
+            ? 'Registrasi berhasil. Silakan masuk, lalu kamu kembali ke kamar yang tadi dipilih.'
+            : 'Registrasi berhasil. Silakan masuk.';
+
+        return redirect()->to('login')->with('sukses', $pesanSukses);
     }
 
     public function logout(): RedirectResponse

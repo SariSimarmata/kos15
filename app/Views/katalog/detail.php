@@ -80,7 +80,7 @@ $ringkas = implode(' · ', array_slice($fasilitas, 0, 3));
                 <?php if ($bisaPesan): ?>
                     <a href="<?= site_url('pemesanan/baru/' . $kamar['id_kamar']) ?>" class="btn btn-primary w-100">Pesan Kamar</a>
                     <?php if (! session('logged_in')): ?>
-                        <p class="teks-kecil text-center mt-2 mb-0">Kamu akan diminta masuk dulu sebelum memesan.</p>
+                        <p class="teks-kecil text-center mt-2 mb-0">Kamu akan diminta daftar dulu sebelum memesan.</p>
                     <?php endif; ?>
                 <?php else: ?>
                     <p class="teks-kecil mb-0">Pemesanan kamar hanya untuk akun calon penghuni.</p>
