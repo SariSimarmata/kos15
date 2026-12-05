@@ -3,7 +3,7 @@
 <?= $this->section('content') ?>
 <?php
 /*
- * Detail aduan dan form ubah status untuk pemilik.
+ * Detail laporan dan form ubah status untuk pemilik.
  * Data dari Pemilik\Kerusakan::detail(): $laporan (dengan nama_pelapor, nomor_kamar), $berikut (status berikutnya atau null).
  */
 use App\Models\LaporanKerusakanModel;
@@ -14,25 +14,24 @@ $foto        = LaporanKerusakanModel::urlFoto($laporan['foto']);
 $fotoPerbaik = LaporanKerusakanModel::urlFoto($laporan['foto_perbaikan']);
 ?>
 <div class="header-halaman">
-    <a href="<?= site_url('pemilik/kerusakan') ?>" class="teks-kecil">&larr; Kembali ke daftar aduan</a>
-    <h1 class="judul-halaman mt-2 mb-1">Detail Aduan</h1>
+    <a href="<?= site_url('pemilik/kerusakan') ?>" class="teks-kecil">&larr; Kembali ke daftar kerusakan</a>
+    <h1 class="judul-halaman mt-2 mb-1">Detail Kerusakan</h1>
     <p class="mb-0">
-        Aduan <?= esc(mb_strtolower(LaporanKerusakanModel::KATEGORI[$laporan['kategori']] ?? $laporan['kategori'])) ?>, dikirim <?= esc(tanggal_indonesia($laporan['tanggal_lapor'])) ?> oleh <?= esc($laporan['nama_pelapor']) ?>,
+        Dilaporkan <?= esc(tanggal_indonesia($laporan['tanggal_lapor'])) ?> oleh <?= esc($laporan['nama_pelapor']) ?>,
         kamar <?= esc($laporan['nomor_kamar'] ?? '-') ?>.
     </p>
 </div>
 
 <div class="card kartu-panel mb-3">
     <div class="d-flex justify-content-between align-items-center">
-        <h2 class="judul-panel mb-0">Aduan</h2>
+        <h2 class="judul-panel mb-0">Laporan</h2>
         <span class="lencana <?= LaporanKerusakanModel::LENCANA[$status] ?? 'lencana-abu' ?>"><?= esc(LaporanKerusakanModel::STATUS[$status] ?? $status) ?></span>
     </div>
     <div class="row g-3">
-        <?php if (! empty($laporan['foto'])): ?>
         <div class="col-md-4">
             <?php if ($foto !== null): ?>
                 <a href="<?= esc($foto, 'attr') ?>" target="_blank" rel="noopener">
-                    <img src="<?= esc($foto, 'attr') ?>" alt="Foto aduan" class="img-fluid rounded"
+                    <img src="<?= esc($foto, 'attr') ?>" alt="Foto kerusakan" class="img-fluid rounded"
                         style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover;">
                 </a>
             <?php else: ?>
@@ -40,8 +39,7 @@ $fotoPerbaik = LaporanKerusakanModel::urlFoto($laporan['foto_perbaikan']);
                     style="width: 100%; aspect-ratio: 4 / 3; background: #EEF1F4;">Foto belum tersedia</div>
             <?php endif; ?>
         </div>
-        <?php endif; ?>
-        <div class="<?= ! empty($laporan['foto']) ? 'col-md-8' : 'col-12' ?>" style="white-space: pre-line;"><?= esc($laporan['deskripsi']) ?></div>
+        <div class="col-md-8" style="white-space: pre-line;"><?= esc($laporan['deskripsi']) ?></div>
     </div>
 
     <?php if ($laporan['catatan_perbaikan'] || $fotoPerbaik !== null || $laporan['tanggal_selesai']): ?>
@@ -62,7 +60,7 @@ $fotoPerbaik = LaporanKerusakanModel::urlFoto($laporan['foto_perbaikan']);
 </div>
 
 <?php if ($berikut === null): ?>
-    <div class="banner-info">Aduan ini sudah selesai dan tidak bisa diubah lagi.</div>
+    <div class="banner-info">Laporan ini sudah selesai dan tidak bisa diubah lagi.</div>
 <?php else: ?>
     <form action="<?= site_url('pemilik/kerusakan/' . (int) $laporan['id_laporan'] . '/status') ?>" method="post"
         enctype="multipart/form-data" novalidate>
@@ -72,11 +70,11 @@ $fotoPerbaik = LaporanKerusakanModel::urlFoto($laporan['foto_perbaikan']);
             <h2 class="judul-panel mb-0">Ubah status menjadi "<?= esc(LaporanKerusakanModel::STATUS[$berikut]) ?>"</h2>
             <div>
                 <label for="catatan_perbaikan" class="form-label">
-                    Catatan <?= $berikut === 'selesai' ? '' : '(opsional)' ?>
+                    Catatan perbaikan <?= $berikut === 'selesai' ? '' : '(opsional)' ?>
                 </label>
                 <textarea id="catatan_perbaikan" name="catatan_perbaikan" rows="4" maxlength="<?= LaporanKerusakanModel::CATATAN_MAKS ?>"
                     class="form-control <?= isset($errors['catatan_perbaikan']) ? 'is-invalid' : '' ?>"
-                    placeholder="<?= $berikut === 'selesai' ? 'Apa yang sudah dilakukan' : 'Mis. akan dicek besok, menunggu sparepart' ?>"><?= esc(old('catatan_perbaikan', (string) $laporan['catatan_perbaikan'])) ?></textarea>
+                    placeholder="<?= $berikut === 'selesai' ? 'Apa yang sudah diperbaiki' : 'Mis. menunggu sparepart, teknisi datang besok' ?>"><?= esc(old('catatan_perbaikan', (string) $laporan['catatan_perbaikan'])) ?></textarea>
                 <?php if (isset($errors['catatan_perbaikan'])): ?><div class="invalid-feedback d-block"><?= esc($errors['catatan_perbaikan']) ?></div><?php endif; ?>
             </div>
             <div>
@@ -88,7 +86,7 @@ $fotoPerbaik = LaporanKerusakanModel::urlFoto($laporan['foto_perbaikan']);
             </div>
             <div class="d-flex justify-content-end">
                 <button type="submit" class="btn btn-primary"
-                    <?= $berikut === 'selesai' ? 'onclick="return confirm(\'Tandai aduan ini selesai? Status tidak bisa diubah lagi.\');"' : '' ?>>
+                    <?= $berikut === 'selesai' ? 'onclick="return confirm(\'Tandai laporan ini selesai? Status tidak bisa diubah lagi.\');"' : '' ?>>
                     <?= $berikut === 'selesai' ? 'Tandai Selesai' : 'Mulai Proses' ?>
                 </button>
             </div>

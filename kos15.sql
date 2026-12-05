@@ -246,9 +246,8 @@ CREATE TABLE pengajuan_perpanjangan (
 CREATE TABLE laporan_kerusakan (
   id_laporan        INT          NOT NULL AUTO_INCREMENT,
   id_pengguna       INT          NOT NULL,
-  kategori          ENUM('kerusakan','kebisingan','kekhawatiran','lainnya') NOT NULL DEFAULT 'kerusakan',
   deskripsi         TEXT         NOT NULL,
-  foto              VARCHAR(255) NULL,
+  foto              VARCHAR(255) NOT NULL,
   tanggal_lapor     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   status_perbaikan  ENUM('dilaporkan','diproses','selesai') NOT NULL DEFAULT 'dilaporkan',
   catatan_perbaikan TEXT         NULL,

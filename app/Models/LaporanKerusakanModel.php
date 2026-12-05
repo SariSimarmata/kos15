@@ -7,14 +7,13 @@ use CodeIgniter\Model;
 
 /**
  * Model tabel `laporan_kerusakan`
- * Aduan penghuni (kerusakan, kebisingan, kekhawatiran, lainnya), diperbarui statusnya oleh pemilik.
+ * Laporan kerusakan fasilitas oleh penghuni, diperbarui statusnya oleh pemilik.
  *
  * Tabel ini tidak punya kolom kamar. Kamar pelapor selalu diambil dari sewa aktifnya
  * (kamarAktif()), tidak pernah dari isian form, jadi penghuni tidak bisa melapor atas nama kamar lain.
  *
  * Nama pelapor hanya boleh tampil di halaman pemilik. Method bersama() dan milikPengguna()
  * sengaja tidak mengambil kolom id_pengguna sama sekali.
- * Hanya kategori 'kerusakan' yang tampil di halaman bersama. Kategori lain hanya untuk pemilik dan pelapor.
  */
 class LaporanKerusakanModel extends Model
 {
@@ -26,7 +25,6 @@ class LaporanKerusakanModel extends Model
     protected $protectFields    = true;
     protected $allowedFields    = [
         'id_pengguna',
-        'kategori',
         'deskripsi',
         'foto',
         'tanggal_lapor',
@@ -45,17 +43,6 @@ class LaporanKerusakanModel extends Model
         'diproses'   => 'Diproses',
         'selesai'    => 'Selesai',
     ];
-
-    /** Kategori aduan beserta labelnya. Hanya 'kerusakan' yang terlihat semua penghuni (tanpa pelapor). */
-    public const KATEGORI = [
-        'kerusakan'    => 'Kerusakan',
-        'kebisingan'   => 'Kebisingan',
-        'kekhawatiran' => 'Kekhawatiran',
-        'lainnya'      => 'Lainnya',
-    ];
-
-    /** Kategori yang terlihat semua penghuni. Kategori lain hanya untuk pemilik dan pelapor. */
-    public const KATEGORI_UMUM = 'kerusakan';
 
     /** Warna lencana per status. */
     public const LENCANA = [
@@ -242,17 +229,13 @@ class LaporanKerusakanModel extends Model
     // ------------------------------------------------------------------
 
     /** Kolom yang boleh dilihat semua penghuni. Jangan menambah id_pengguna atau nama ke sini. */
-    private const KOLOM_PUBLIK = 'id_laporan, kategori, deskripsi, foto, tanggal_lapor, status_perbaikan, '
+    private const KOLOM_PUBLIK = 'id_laporan, deskripsi, foto, tanggal_lapor, status_perbaikan, '
         . 'catatan_perbaikan, foto_perbaikan, tanggal_selesai';
 
-    /**
-     * Halaman aduan bersama: HANYA kategori kerusakan, tanpa kolom pelapor. Yang terbaru di atas.
-     * Aduan kebisingan, kekhawatiran, dan lainnya tidak pernah ikut di sini.
-     */
+    /** Halaman laporan bersama: semua laporan, tanpa kolom pelapor. Yang terbaru di atas. */
     public function bersama(): array
     {
         return $this->select(self::KOLOM_PUBLIK)
-            ->where('kategori', self::KATEGORI_UMUM)
             ->orderBy('tanggal_lapor', 'DESC')
             ->orderBy('id_laporan', 'DESC')
             ->findAll();
@@ -290,15 +273,12 @@ class LaporanKerusakanModel extends Model
             ->join('kamar k', 'k.id_kamar = pm.id_kamar', 'left');
     }
 
-    /** Semua aduan untuk pemilik. $status atau $kategori kosong = semua. */
-    public function daftarPemilik(string $status = '', string $kategori = ''): array
+    /** Semua laporan untuk pemilik. $status kosong = semua status. */
+    public function daftarPemilik(string $status = ''): array
     {
         $b = $this->dasarPemilik();
         if (array_key_exists($status, self::STATUS)) {
             $b->where('l.status_perbaikan', $status);
-        }
-        if (array_key_exists($kategori, self::KATEGORI)) {
-            $b->where('l.kategori', $kategori);
         }
 
         return $b->orderBy('l.tanggal_lapor', 'DESC')->orderBy('l.id_laporan', 'DESC')
@@ -348,12 +328,8 @@ class LaporanKerusakanModel extends Model
     public static function aturanLaporan(): array
     {
         return [
-            'kategori' => [
-                'label' => 'Kategori',
-                'rules' => 'required|in_list[' . implode(',', array_keys(self::KATEGORI)) . ']',
-            ],
             'deskripsi' => [
-                'label' => 'Isi aduan',
+                'label' => 'Deskripsi',
                 'rules' => 'required|min_length[' . self::DESKRIPSI_MIN . ']|max_length[' . self::DESKRIPSI_MAKS . ']',
             ],
         ];
@@ -362,14 +338,10 @@ class LaporanKerusakanModel extends Model
     public static function pesanLaporan(): array
     {
         return [
-            'kategori' => [
-                'required' => 'Pilih kategori aduan.',
-                'in_list'  => 'Kategori aduan tidak valid.',
-            ],
             'deskripsi' => [
-                'required'   => 'Isi aduan wajib diisi.',
-                'min_length' => 'Isi aduan minimal ' . self::DESKRIPSI_MIN . ' karakter, jelaskan aduanmu.',
-                'max_length' => 'Isi aduan maksimal ' . self::DESKRIPSI_MAKS . ' karakter.',
+                'required'   => 'Deskripsi kerusakan wajib diisi.',
+                'min_length' => 'Deskripsi minimal ' . self::DESKRIPSI_MIN . ' karakter, jelaskan kerusakannya.',
+                'max_length' => 'Deskripsi maksimal ' . self::DESKRIPSI_MAKS . ' karakter.',
             ],
         ];
     }
@@ -389,7 +361,7 @@ class LaporanKerusakanModel extends Model
     {
         return [
             'catatan_perbaikan' => [
-                'required'   => 'Catatan wajib diisi saat menandai aduan selesai.',
+                'required'   => 'Catatan perbaikan wajib diisi saat menandai laporan selesai.',
                 'max_length' => 'Catatan maksimal ' . self::CATATAN_MAKS . ' karakter.',
             ],
         ];

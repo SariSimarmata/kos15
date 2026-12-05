@@ -3,8 +3,8 @@
 <?= $this->section('content') ?>
 <?php
 /*
- * Aduan untuk penghuni (hanya baca).
- * Data dari Penghuni\Kerusakan: $laporan, $mode ('bersama' = aduan kerusakan semua penghuni, 'saya' = semua aduan sendiri).
+ * Laporan kerusakan untuk penghuni (hanya baca).
+ * Data dari Penghuni\Kerusakan: $laporan, $mode ('bersama' = semua laporan, 'saya' = laporan sendiri).
  * Halaman ini tidak pernah menerima nama atau id pelapor, jadi tidak ada yang bisa bocor lewat tampilan.
  */
 use App\Models\LaporanKerusakanModel;
@@ -13,28 +13,28 @@ $bersama = $mode === 'bersama';
 ?>
 <div class="header-halaman d-flex flex-wrap justify-content-between align-items-end gap-3">
     <div>
-        <h1 class="judul-halaman mb-1">Aduan</h1>
+        <h1 class="judul-halaman mb-1">Laporan Kerusakan</h1>
         <p class="mb-0">
             <?= $bersama
-                ? 'Aduan kerusakan di kos, supaya kamu tahu apa yang sedang diperbaiki. Nama pelapor tidak ditampilkan. Aduan lain hanya terlihat oleh pemilik dan pelapornya.'
-                : 'Aduan yang kamu kirim dan perkembangannya.' ?>
+                ? 'Semua laporan kerusakan di kos, supaya kamu tahu apa yang sedang diperbaiki. Nama pelapor tidak ditampilkan.'
+                : 'Laporan yang kamu kirim dan perkembangan perbaikannya.' ?>
         </p>
     </div>
     <a href="<?= site_url('penghuni/kerusakan/baru') ?>" class="btn btn-primary">
-        <i class="bi bi-plus-lg" aria-hidden="true"></i> Buat Aduan
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Buat Laporan
     </a>
 </div>
 
 <div class="card kartu-panel">
     <div class="d-flex flex-wrap gap-2" role="group" aria-label="Pilih daftar">
-        <a href="<?= site_url('penghuni/kerusakan') ?>" class="chip-filter <?= $bersama ? 'aktif' : '' ?>" <?= $bersama ? 'aria-current="true"' : '' ?>>Kerusakan</a>
-        <a href="<?= site_url('penghuni/kerusakan/saya') ?>" class="chip-filter <?= ! $bersama ? 'aktif' : '' ?>" <?= ! $bersama ? 'aria-current="true"' : '' ?>>Aduan saya</a>
+        <a href="<?= site_url('penghuni/kerusakan') ?>" class="chip-filter <?= $bersama ? 'aktif' : '' ?>" <?= $bersama ? 'aria-current="true"' : '' ?>>Semua laporan</a>
+        <a href="<?= site_url('penghuni/kerusakan/saya') ?>" class="chip-filter <?= ! $bersama ? 'aktif' : '' ?>" <?= ! $bersama ? 'aria-current="true"' : '' ?>>Laporan saya</a>
     </div>
 
     <?php if ($laporan === []): ?>
         <div class="kosong-panel">
             <i class="bi bi-wrench" aria-hidden="true"></i>
-            <p class="mb-0"><?= $bersama ? 'Belum ada aduan kerusakan.' : 'Kamu belum membuat aduan.' ?></p>
+            <p class="mb-0"><?= $bersama ? 'Belum ada laporan kerusakan.' : 'Kamu belum membuat laporan kerusakan.' ?></p>
         </div>
     <?php else: ?>
         <div class="d-flex flex-column gap-3">
@@ -46,27 +46,22 @@ $bersama = $mode === 'bersama';
                 ?>
                 <article class="banner-info">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <span class="teks-kecil">
-                            <?= esc(tanggal_indonesia($l['tanggal_lapor'])) ?>
-                            &middot; <strong><?= esc(LaporanKerusakanModel::KATEGORI[$l['kategori']] ?? $l['kategori']) ?></strong>
-                        </span>
+                        <span class="teks-kecil"><?= esc(tanggal_indonesia($l['tanggal_lapor'])) ?></span>
                         <span class="lencana <?= LaporanKerusakanModel::LENCANA[$status] ?? 'lencana-abu' ?>">
                             <?= esc(LaporanKerusakanModel::STATUS[$status] ?? $status) ?>
                         </span>
                     </div>
                     <div class="row g-3">
-                        <?php if (! empty($l['foto'])): ?>
                         <div class="col-md-3">
                             <?php if ($foto !== null): ?>
-                                <img src="<?= esc($foto, 'attr') ?>" alt="Foto aduan" class="img-fluid rounded" loading="lazy"
+                                <img src="<?= esc($foto, 'attr') ?>" alt="Foto kerusakan" class="img-fluid rounded" loading="lazy"
                                     style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover;">
                             <?php else: ?>
                                 <div class="rounded d-flex align-items-center justify-content-center teks-kecil"
                                     style="width: 100%; aspect-ratio: 4 / 3; background: #EEF1F4;">Foto belum tersedia</div>
                             <?php endif; ?>
                         </div>
-                        <?php endif; ?>
-                        <div class="<?= ! empty($l['foto']) ? 'col-md-9' : 'col-12' ?>">
+                        <div class="col-md-9">
                             <div style="white-space: pre-line;"><?= esc($l['deskripsi']) ?></div>
 
                             <?php if ($status === 'selesai' && ($l['catatan_perbaikan'] || $fotoPerbaik)): ?>

@@ -10,10 +10,10 @@ use CodeIgniter\HTTP\RedirectResponse;
 use Throwable;
 
 /**
- * Pemilik membaca aduan dan memperbarui statusnya.
+ * Pemilik memperbarui status perbaikan kerusakan.
  * Route dilindungi filter 'peran:pemilik' di Config/Routes.php.
  *
- *   GET  pemilik/kerusakan?status=...&kategori=...  daftar (dengan nama pelapor dan kamar)
+ *   GET  pemilik/kerusakan?status=...     daftar (dengan nama pelapor dan kamar)
  *   GET  pemilik/kerusakan/{id}           detail dan form ubah status
  *   POST pemilik/kerusakan/{id}/status    dilaporkan -> diproses -> selesai
  *
@@ -31,16 +31,11 @@ class Kerusakan extends BaseController
         if (! array_key_exists($status, LaporanKerusakanModel::STATUS)) {
             $status = '';
         }
-        $kategori = (string) $this->request->getGet('kategori');
-        if (! array_key_exists($kategori, LaporanKerusakanModel::KATEGORI)) {
-            $kategori = '';
-        }
 
         return view('pemilik/kerusakan/index', [
-            'judul'    => 'Aduan',
-            'status'   => $status,
-            'kategori' => $kategori,
-            'laporan'  => $model->daftarPemilik($status, $kategori),
+            'judul'   => 'Status Kerusakan',
+            'status'  => $status,
+            'laporan' => $model->daftarPemilik($status),
             'jumlah'  => $model->hitungPerStatus(),
         ]);
     }
@@ -51,7 +46,7 @@ class Kerusakan extends BaseController
         $laporan = $this->cari($id);
 
         return view('pemilik/kerusakan/detail', [
-            'judul'   => 'Detail Aduan',
+            'judul'   => 'Detail Kerusakan',
             'laporan' => $laporan,
             'berikut' => LaporanKerusakanModel::statusBerikut($laporan['status_perbaikan']),
         ]);
@@ -70,7 +65,7 @@ class Kerusakan extends BaseController
             return redirect()->to($kembali)->with(
                 'gagal',
                 $dari === 'selesai'
-                    ? 'Aduan ini sudah selesai dan tidak bisa diubah lagi.'
+                    ? 'Laporan ini sudah selesai dan tidak bisa diubah lagi.'
                     : 'Status hanya bisa maju satu langkah: ' . LaporanKerusakanModel::STATUS[$dari]
                         . ' lalu ' . LaporanKerusakanModel::STATUS[LaporanKerusakanModel::statusBerikut($dari)] . '.'
             );
@@ -108,7 +103,7 @@ class Kerusakan extends BaseController
                 LaporanKerusakanModel::hapusFoto($fotoBaru);
 
                 return redirect()->to($kembali)
-                    ->with('gagal', 'Status aduan sudah diubah oleh orang lain. Muat ulang halaman ini.');
+                    ->with('gagal', 'Status laporan sudah diubah oleh orang lain. Muat ulang halaman ini.');
             }
         } catch (Throwable $e) {
             LaporanKerusakanModel::hapusFoto($fotoBaru);
@@ -127,15 +122,15 @@ class Kerusakan extends BaseController
         try {
             $ringkas = mb_strimwidth(trim((string) $laporan['deskripsi']), 0, 60, '...');
             $pesan   = $ke === 'diproses'
-                ? 'Aduanmu ("' . $ringkas . '") sedang diproses.'
-                : 'Aduanmu ("' . $ringkas . '") sudah selesai ditangani.';
+                ? 'Laporan kerusakanmu ("' . $ringkas . '") sedang diproses.'
+                : 'Laporan kerusakanmu ("' . $ringkas . '") sudah selesai diperbaiki.';
             model(NotifikasiModel::class)->kirim((int) $laporan['id_pengguna'], 'aduan', $pesan, null, $id);
         } catch (Throwable $e) {
             log_message('error', 'Notifikasi status laporan ' . $id . ' gagal: ' . $e->getMessage());
         }
 
         return redirect()->to($kembali)
-            ->with('sukses', 'Status aduan menjadi ' . LaporanKerusakanModel::STATUS[$ke] . '. Penghuni sudah diberi tahu.');
+            ->with('sukses', 'Status laporan menjadi ' . LaporanKerusakanModel::STATUS[$ke] . '. Penghuni sudah diberi tahu.');
     }
 
     /** @return array<string, mixed> */
@@ -143,7 +138,7 @@ class Kerusakan extends BaseController
     {
         $laporan = model(LaporanKerusakanModel::class)->detailPemilik($id);
         if ($laporan === null) {
-            throw PageNotFoundException::forPageNotFound('Aduan tidak ditemukan.');
+            throw PageNotFoundException::forPageNotFound('Laporan tidak ditemukan.');
         }
 
         return $laporan;

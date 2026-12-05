@@ -9,10 +9,10 @@ use CodeIgniter\HTTP\RedirectResponse;
 use Throwable;
 
 /**
- * Aduan untuk penghuni (kerusakan, kebisingan, kekhawatiran, lainnya).
+ * Laporan kerusakan untuk penghuni.
  * Route dilindungi filter 'peran:penghuni' di Config/Routes.php.
  *
- *   GET  penghuni/kerusakan          aduan bersama (hanya kategori kerusakan, hanya baca, TANPA nama pelapor)
+ *   GET  penghuni/kerusakan          laporan bersama (semua laporan, hanya baca, TANPA nama pelapor)
  *   GET  penghuni/kerusakan/saya     laporan milik penghuni yang login
  *   GET  penghuni/kerusakan/baru     form laporan
  *   POST penghuni/kerusakan/simpan   simpan laporan
@@ -28,7 +28,7 @@ class Kerusakan extends BaseController
     public function index()
     {
         return view('penghuni/kerusakan/daftar', [
-            'judul'   => 'Aduan',
+            'judul'   => 'Laporan Kerusakan',
             'mode'    => 'bersama',
             'laporan' => model(LaporanKerusakanModel::class)->bersama(),
         ]);
@@ -38,7 +38,7 @@ class Kerusakan extends BaseController
     public function saya()
     {
         return view('penghuni/kerusakan/daftar', [
-            'judul'   => 'Aduan',
+            'judul'   => 'Laporan Kerusakan',
             'mode'    => 'saya',
             'laporan' => model(LaporanKerusakanModel::class)->milikPengguna((int) session('id_pengguna')),
         ]);
@@ -48,7 +48,7 @@ class Kerusakan extends BaseController
     public function baru()
     {
         return view('penghuni/kerusakan/form', [
-            'judul' => 'Buat Aduan',
+            'judul' => 'Buat Laporan Kerusakan',
             'kamar' => model(LaporanKerusakanModel::class)->kamarAktif((int) session('id_pengguna')),
         ]);
     }
@@ -63,7 +63,7 @@ class Kerusakan extends BaseController
         $kamar = $model->kamarAktif($idPengguna);
         if ($kamar === null) {
             return redirect()->to('penghuni/kerusakan/baru')
-                ->with('gagal', 'Aduan hanya bisa dibuat oleh penghuni dengan sewa aktif.');
+                ->with('gagal', 'Laporan hanya bisa dibuat oleh penghuni dengan sewa aktif.');
         }
 
         $galat = [];
@@ -72,7 +72,7 @@ class Kerusakan extends BaseController
         }
 
         $foto      = $this->request->getFile('foto');
-        $galatFoto = LaporanKerusakanModel::galatFoto($foto, false); // foto boleh kosong
+        $galatFoto = LaporanKerusakanModel::galatFoto($foto, true);
         if ($galatFoto !== null) {
             $galat['foto'] = $galatFoto;
         }
@@ -82,17 +82,13 @@ class Kerusakan extends BaseController
         }
 
         $deskripsi = trim((string) $this->request->getPost('deskripsi'));
-        $kategori  = (string) $this->request->getPost('kategori');
         $namaFoto  = null;
 
         try {
-            if ($foto !== null && $foto->getError() !== UPLOAD_ERR_NO_FILE) {
-                $namaFoto = LaporanKerusakanModel::simpanFoto($foto);
-            }
+            $namaFoto = LaporanKerusakanModel::simpanFoto($foto);
 
             $berhasil = $model->insert([
                 'id_pengguna'      => $idPengguna,
-                'kategori'         => $kategori,
                 'deskripsi'        => $deskripsi,
                 'foto'             => $namaFoto,
                 'tanggal_lapor'    => kos_now()->format('Y-m-d H:i:s'),
@@ -105,10 +101,10 @@ class Kerusakan extends BaseController
         } catch (Throwable $e) {
             // Laporan gagal disimpan: jangan tinggalkan foto yatim di folder
             LaporanKerusakanModel::hapusFoto($namaFoto);
-            log_message('error', 'Simpan aduan gagal: ' . $e->getMessage());
+            log_message('error', 'Simpan laporan kerusakan gagal: ' . $e->getMessage());
 
             return redirect()->back()->withInput()
-                ->with('gagal', 'Aduan gagal disimpan dan tidak ada data yang berubah. Coba lagi.');
+                ->with('gagal', 'Laporan gagal disimpan dan tidak ada data yang berubah. Coba lagi.');
         }
 
         // Notifikasi ke pemilik. Kalau gagal, laporan tetap tersimpan.
@@ -117,14 +113,13 @@ class Kerusakan extends BaseController
                 $idLaporan,
                 (string) session('nama'),
                 (string) $kamar['nomor_kamar'],
-                $deskripsi,
-                $kategori
+                $deskripsi
             );
         } catch (Throwable $e) {
-            log_message('error', 'Notifikasi aduan ' . $idLaporan . ' gagal: ' . $e->getMessage());
+            log_message('error', 'Notifikasi laporan kerusakan ' . $idLaporan . ' gagal: ' . $e->getMessage());
         }
 
         return redirect()->to('penghuni/kerusakan/saya')
-            ->with('sukses', 'Aduan dari kamar ' . $kamar['nomor_kamar'] . ' terkirim. Pemilik sudah diberi tahu.');
+            ->with('sukses', 'Laporan kerusakan kamar ' . $kamar['nomor_kamar'] . ' terkirim. Pemilik sudah diberi tahu.');
     }
 }

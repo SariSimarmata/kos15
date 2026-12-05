@@ -200,13 +200,12 @@ class NotifikasiService
             . ' mulai ' . tanggal_indonesia($tanggalPerpanjangan) . '.');
     }
 
-    /** Penghuni mengirim aduan (kerusakan, kebisingan, kekhawatiran, atau lainnya). */
-    public function laporanKerusakan(int $idLaporan, string $namaPenghuni, string $nomorKamar, string $ringkasan, string $kategori = 'kerusakan'): int
+    /** Penghuni melaporkan kerusakan. */
+    public function laporanKerusakan(int $idLaporan, string $namaPenghuni, string $nomorKamar, string $ringkasan): int
     {
         $ringkasan = mb_strimwidth(trim($ringkasan), 0, 80, '...');
-        $label     = mb_strtolower(\App\Models\LaporanKerusakanModel::KATEGORI[$kategori] ?? 'aduan');
 
-        return $this->keSemuaPemilik('aduan', 'Aduan ' . $label . ' baru dari ' . $namaPenghuni . ' (Kamar ' . $nomorKamar
+        return $this->keSemuaPemilik('aduan', 'Laporan kerusakan baru dari ' . $namaPenghuni . ' (Kamar ' . $nomorKamar
             . '): ' . $ringkasan, null, $idLaporan);
     }
 
