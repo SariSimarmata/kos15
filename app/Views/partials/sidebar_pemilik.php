@@ -42,6 +42,7 @@ try {
     $angkaMenu['pemilik/pemesanan'] = db_connect()->table('pemesanan')
         ->where('status_pengajuan', 'pending')
         ->countAllResults();
+    $angkaMenu['pemilik/piket'] = model(\App\Models\PiketModel::class)->hitungPerStatus()['menunggu_konfirmasi'];
     $angkaMenu['pemilik/konfirmasi-tunai'] = model(\App\Models\PembayaranModel::class)->jumlahTunaiMenunggu();
 } catch (\Throwable $e) {
     // Sidebar tidak boleh membuat halaman gagal tampil

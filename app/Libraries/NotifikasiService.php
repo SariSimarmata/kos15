@@ -209,6 +209,18 @@ class NotifikasiService
             . '): ' . $ringkasan, null, $idLaporan);
     }
 
+    /** Penghuni mengirim foto bukti piket; pemilik perlu memeriksa (Kartu 8). */
+    public function piketFotoMasuk(string $namaPenghuni, string $nomorKamar, string $area, string $waktuKirim): int
+    {
+        return $this->keSemuaPemilik('piket', PiketAturan::pesanFotoMasuk($namaPenghuni, $nomorKamar, $area, $waktuKirim));
+    }
+
+    /** Pemilik menjadwalkan atau mengubah piket; penghuni diberi tahu (Kartu 8). */
+    public function piketDijadwalkan(int $idPenghuni, string $area, string $tanggalPiket): int
+    {
+        return $this->notifikasi->kirim($idPenghuni, 'piket', PiketAturan::pesanJadwal($area, $tanggalPiket));
+    }
+
     // ------------------------------------------------------------------
     //  3. Halaman tujuan saat notifikasi diklik
     // ------------------------------------------------------------------

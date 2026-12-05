@@ -66,6 +66,14 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
     $routes->post('pengumuman/(:num)/perbarui', 'Pemilik\Pengumuman::perbarui/$1');
     $routes->post('pengumuman/(:num)/hapus', 'Pemilik\Pengumuman::hapus/$1');
 
+    // Kartu 8 (piket): jadwal piket oleh pemilik
+    $routes->get('piket', 'Pemilik\Piket::index');
+    $routes->get('piket/tambah', 'Pemilik\Piket::tambah');
+    $routes->post('piket/simpan', 'Pemilik\Piket::simpan');
+    $routes->get('piket/(:num)/ubah', 'Pemilik\Piket::ubah/$1');
+    $routes->post('piket/(:num)/perbarui', 'Pemilik\Piket::perbarui/$1');
+    $routes->get('piket/(:num)/foto', 'Pemilik\Piket::foto/$1');
+
     // Kartu 8: persetujuan pemesanan
     $routes->get('pemesanan', 'Pemesanan::daftar');
     $routes->post('pemesanan/(:num)/setujui', 'Pemesanan::setujui/$1');
@@ -99,6 +107,11 @@ $routes->group('penghuni', ['filter' => 'peran:penghuni'], static function ($rou
 
     // Kartu 11: ajukan perpanjangan sewa
     $routes->post('sewa/(:num)/perpanjangan', 'Penghuni\Perpanjangan::ajukan/$1');
+
+    // Kartu 8 (piket): lihat jadwal dan kirim foto dari kamera
+    $routes->get('piket', 'Penghuni\Piket::index');
+    $routes->post('piket/(:num)/foto', 'Penghuni\Piket::unggah/$1');
+    $routes->get('piket/(:num)/foto', 'Penghuni\Piket::foto/$1');
 });
 
 // Katalog publik (Kartu 7). Bisa dibuka tanpa login, jadi tanpa filter.
