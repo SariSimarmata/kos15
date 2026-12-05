@@ -225,4 +225,236 @@ class PembayaranModel extends Model
             ->orderBy('pembayaran.id_pembayaran', 'DESC')
             ->findAll();
     }
+
+    // ------------------------------------------------------------------
+    //  Pantau Pembayaran pemilik
+    // ------------------------------------------------------------------
+
+    /** Filter status halaman Pantau Pembayaran (status tampil, bukan nilai ENUM mentah). */
+    public const FILTER_STATUS = [
+        'semua'       => 'Semua',
+        'berhasil'    => 'Berhasil',
+        'menunggu'    => 'Menunggu',
+        'kedaluwarsa' => 'Kedaluwarsa',
+        'gagal'       => 'Gagal / ditolak',
+    ];
+
+    /** Filter metode halaman Pantau Pembayaran. */
+    public const FILTER_METODE = [
+        'semua' => 'Semua metode',
+        'qris'  => 'QRIS',
+        'tunai' => 'Tunai',
+    ];
+
+    /**
+     * Ekspresi SQL status tampil. Sama dengan statusTampil(), tetapi QRIS yang masih "menunggu"
+     * dan sudah lewat waktu juga dihitung kedaluwarsa (belum sempat ditandai oleh penghuni/callback).
+     */
+    private function sqlStatusTampil(string $sekarangWib): string
+    {
+        $n = $this->db->escape($sekarangWib);
+
+        return "CASE WHEN pembayaran.metode = 'qris' AND pembayaran.waktu_kedaluwarsa IS NOT NULL "
+            . "AND pembayaran.waktu_kedaluwarsa <= {$n} AND pembayaran.status_pembayaran IN ('menunggu','gagal') "
+            . "THEN 'kedaluwarsa' ELSE pembayaran.status_pembayaran END";
+    }
+
+    /** Waktu acuan sebuah pembayaran: waktu bayar, atau batas bayar jika belum dibayar. */
+    private const SQL_WAKTU = 'COALESCE(pembayaran.tanggal_bayar, pembayaran.waktu_kedaluwarsa)';
+
+    /**
+     * Query dasar semua pembayaran beserta penghuni, kamar, dan tagihannya.
+     *
+     * @param string $kecuali 'status' atau 'metode': filter itu dilewati (untuk angka di chip filter)
+     */
+    private function dasarPemilik(string $sekarangWib, string $status, string $metode, string $cari, string $bulan, string $kecuali = '')
+    {
+        $b = $this->db->table('pembayaran')
+            ->join('tagihan', 'tagihan.id_tagihan = pembayaran.id_tagihan')
+            ->join('sewa', 'sewa.id_sewa = tagihan.id_sewa')
+            ->join('pemesanan', 'pemesanan.id_pemesanan = sewa.id_pemesanan')
+            ->join('kamar', 'kamar.id_kamar = pemesanan.id_kamar')
+            ->join('pengguna penghuni', 'penghuni.id_pengguna = pemesanan.id_pengguna')
+            ->join('pengguna konfirmator', 'konfirmator.id_pengguna = pembayaran.id_konfirmator', 'left')
+            ->join('tagihan_bulanan', 'tagihan_bulanan.id_tagihan = tagihan.id_tagihan', 'left')
+            ->join('piket', 'piket.id_tagihan = tagihan.id_tagihan', 'left');
+
+        if ($kecuali !== 'status' && isset(self::FILTER_STATUS[$status]) && $status !== 'semua') {
+            $b->where('(' . $this->sqlStatusTampil($sekarangWib) . ') = ' . $this->db->escape($status), null, false);
+        }
+        if ($kecuali !== 'metode' && in_array($metode, ['qris', 'tunai'], true)) {
+            $b->where('pembayaran.metode', $metode);
+        }
+        if ($bulan !== '' && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulan) === 1) {
+            [$awal, $akhir] = LaporanPemilikModel::rentang($bulan);
+            $b->where(self::SQL_WAKTU . ' >= ' . $this->db->escape($awal), null, false)
+                ->where(self::SQL_WAKTU . ' < ' . $this->db->escape($akhir), null, false);
+        }
+
+        $cari = trim($cari);
+        if ($cari !== '') {
+            $b->groupStart()
+                ->like('penghuni.nama', $cari)
+                ->orLike('penghuni.username', $cari)
+                ->orLike('kamar.nomor_kamar', $cari)
+                ->orLike('pembayaran.order_id', $cari)
+                ->orLike('pembayaran.id_transaksi_gateway', $cari)
+                ->groupEnd();
+        }
+
+        return $b;
+    }
+
+    /**
+     * Daftar pembayaran untuk halaman Pantau Pembayaran, terbaru di atas.
+     *
+     * @return array{0: list<array>, 1: int} [baris halaman ini, total baris sesuai filter]
+     */
+    public function daftarPemilik(string $sekarangWib, string $status, string $metode, string $cari, string $bulan, int $perHalaman, int $halaman): array
+    {
+        $b = $this->dasarPemilik($sekarangWib, $status, $metode, $cari, $bulan);
+
+        $total = $b->countAllResults(false);
+
+        $baris = $b->select('pembayaran.*, tagihan.jenis_tagihan, tagihan.jumlah_tagihan, tagihan.tanggal_jatuh_tempo, '
+                . 'tagihan.status_tagihan, kamar.nomor_kamar, penghuni.nama AS nama_penghuni, penghuni.username, '
+                . 'konfirmator.nama AS nama_konfirmator, sewa.tanggal_mulai, sewa.tanggal_berakhir, '
+                . "DATE_FORMAT(tagihan_bulanan.periode, '%Y-%m') AS periode, piket.tanggal_piket, "
+                . '(' . $this->sqlStatusTampil($sekarangWib) . ') AS status_tampil', false)
+            ->orderBy(self::SQL_WAKTU, 'DESC', false)
+            ->orderBy('pembayaran.id_pembayaran', 'DESC')
+            ->limit($perHalaman, max(0, ($halaman - 1) * $perHalaman))
+            ->get()
+            ->getResultArray();
+
+        return [$baris, $total];
+    }
+
+    /**
+     * Jumlah pembayaran per status tampil (untuk chip), dengan filter lain tetap berlaku.
+     *
+     * @return array<string, int> kunci semua|berhasil|menunggu|kedaluwarsa|gagal
+     */
+    public function jumlahPerStatus(string $sekarangWib, string $metode, string $cari, string $bulan): array
+    {
+        $baris = $this->dasarPemilik($sekarangWib, 'semua', $metode, $cari, $bulan, 'status')
+            ->select('(' . $this->sqlStatusTampil($sekarangWib) . ') AS s, COUNT(*) AS n', false)
+            ->groupBy('s')
+            ->get()->getResultArray();
+
+        $hasil = array_fill_keys(array_keys(self::FILTER_STATUS), 0);
+        foreach ($baris as $r) {
+            if (isset($hasil[$r['s']])) {
+                $hasil[$r['s']] = (int) $r['n'];
+            }
+            $hasil['semua'] += (int) $r['n'];
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Jumlah pembayaran per metode (untuk chip), dengan filter lain tetap berlaku.
+     *
+     * @return array<string, int> kunci semua|qris|tunai
+     */
+    public function jumlahPerMetode(string $sekarangWib, string $status, string $cari, string $bulan): array
+    {
+        $baris = $this->dasarPemilik($sekarangWib, $status, 'semua', $cari, $bulan, 'metode')
+            ->select('pembayaran.metode AS m, COUNT(*) AS n', false)
+            ->groupBy('pembayaran.metode')
+            ->get()->getResultArray();
+
+        $hasil = ['semua' => 0, 'qris' => 0, 'tunai' => 0];
+        foreach ($baris as $r) {
+            $hasil[$r['m']] = (int) $r['n'];
+            $hasil['semua'] += (int) $r['n'];
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Bulan-bulan yang punya pembayaran (terbaru dulu), untuk pilihan bulan.
+     *
+     * @return list<string> format YYYY-MM
+     */
+    public function bulanTersedia(): array
+    {
+        $baris = $this->db->table('pembayaran')
+            ->select("DATE_FORMAT(" . self::SQL_WAKTU . ", '%Y-%m') AS bulan", false)
+            ->where(self::SQL_WAKTU . ' IS NOT NULL', null, false)
+            ->groupBy('bulan')
+            ->orderBy('bulan', 'DESC')
+            ->get()->getResultArray();
+
+        return array_column($baris, 'bulan');
+    }
+
+    /**
+     * Angka ringkas di kartu atas halaman Pantau Pembayaran.
+     *
+     * @return array{
+     *   diterima: array{total: int, jumlah: int, qris: int, tunai: int},
+     *   qris_menunggu: array{total: int, jumlah: int},
+     *   tunai_menunggu: array{total: int, jumlah: int},
+     *   gagal: array{jumlah: int, kedaluwarsa: int, ditolak: int}
+     * }
+     */
+    public function ringkasanPemilik(string $sekarangWib, string $bulan): array
+    {
+        [$awal, $akhir] = LaporanPemilikModel::rentang($bulan);
+
+        // Diterima bulan ini: pembayaran berhasil, per metode
+        $diterima = ['total' => 0, 'jumlah' => 0, 'qris' => 0, 'tunai' => 0];
+        $baris = $this->db->table('pembayaran')
+            ->select('metode, COUNT(*) AS n, COALESCE(SUM(jumlah_bayar), 0) AS total', false)
+            ->where('status_pembayaran', 'berhasil')
+            ->where('tanggal_bayar >=', $awal)
+            ->where('tanggal_bayar <', $akhir)
+            ->groupBy('metode')->get()->getResultArray();
+        foreach ($baris as $r) {
+            $diterima['jumlah']    += (int) $r['n'];
+            $diterima['total']     += (int) round((float) $r['total']);
+            $diterima[$r['metode']] = (int) $r['n'];
+        }
+
+        // Menunggu (semua waktu): QRIS yang belum lewat waktu, dan tunai yang belum dikonfirmasi
+        $menunggu = ['qris' => ['total' => 0, 'jumlah' => 0], 'tunai' => ['total' => 0, 'jumlah' => 0]];
+        $baris = $this->db->table('pembayaran')
+            ->select('metode, COUNT(*) AS n, COALESCE(SUM(jumlah_bayar), 0) AS total', false)
+            ->where('status_pembayaran', 'menunggu')
+            ->groupStart()
+                ->where('metode', 'tunai')
+                ->orGroupStart()->where('metode', 'qris')->where('waktu_kedaluwarsa >', $sekarangWib)->groupEnd()
+            ->groupEnd()
+            ->groupBy('metode')->get()->getResultArray();
+        foreach ($baris as $r) {
+            $menunggu[$r['metode']] = ['total' => (int) round((float) $r['total']), 'jumlah' => (int) $r['n']];
+        }
+
+        // Gagal bulan ini: QRIS kedaluwarsa dan tunai ditolak
+        $gagal = ['jumlah' => 0, 'kedaluwarsa' => 0, 'ditolak' => 0];
+        $baris = $this->db->table('pembayaran')
+            ->select("(" . $this->sqlStatusTampil($sekarangWib) . ") AS s, metode, COUNT(*) AS n", false)
+            ->where(self::SQL_WAKTU . ' >= ' . $this->db->escape($awal), null, false)
+            ->where(self::SQL_WAKTU . ' < ' . $this->db->escape($akhir), null, false)
+            ->groupBy('s, metode')->get()->getResultArray();
+        foreach ($baris as $r) {
+            if ($r['s'] === 'kedaluwarsa') {
+                $gagal['kedaluwarsa'] += (int) $r['n'];
+                $gagal['jumlah']      += (int) $r['n'];
+            } elseif ($r['s'] === 'gagal') {
+                $gagal[$r['metode'] === 'tunai' ? 'ditolak' : 'kedaluwarsa'] += (int) $r['n'];
+                $gagal['jumlah'] += (int) $r['n'];
+            }
+        }
+
+        return [
+            'diterima'       => $diterima,
+            'qris_menunggu'  => $menunggu['qris'],
+            'tunai_menunggu' => $menunggu['tunai'],
+            'gagal'          => $gagal,
+        ];
+    }
 }

@@ -47,8 +47,11 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
     $routes->post('penghuni/(:num)/perbarui', 'Pemilik\Penghuni::perbarui/$1');
     $routes->post('penghuni/(:num)/hapus', 'Pemilik\Penghuni::hapus/$1');
 
-    // Tagihan (Kartu 3): seluruh tagihan dengan filter belum lunas dan lewat jatuh tempo
+        // Tagihan (Kartu 3): seluruh tagihan dengan filter belum lunas dan lewat jatuh tempo
     $routes->get('tagihan', 'Pemilik\Tagihan::index');
+
+    // Pantau pembayaran: semua pembayaran QRIS dan tunai penghuni beserta statusnya
+    $routes->get('pembayaran', 'Pemilik\Pembayaran::index');
 
     // Input meteran bulanan (Kartu 9): membuat tagihan listrik_air per penghuni
     $routes->get('meteran', 'Pemilik\Meteran::index');
