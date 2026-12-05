@@ -200,12 +200,13 @@ class NotifikasiService
             . ' mulai ' . tanggal_indonesia($tanggalPerpanjangan) . '.');
     }
 
-    /** Penghuni melaporkan kerusakan. */
-    public function laporanKerusakan(int $idLaporan, string $namaPenghuni, string $nomorKamar, string $ringkasan): int
+    /** Penghuni mengirim aduan (kerusakan, kebisingan, kekhawatiran, atau lainnya). */
+    public function laporanKerusakan(int $idLaporan, string $namaPenghuni, string $nomorKamar, string $ringkasan, string $kategori = 'kerusakan'): int
     {
         $ringkasan = mb_strimwidth(trim($ringkasan), 0, 80, '...');
+        $label     = mb_strtolower(\App\Models\LaporanKerusakanModel::KATEGORI[$kategori] ?? 'aduan');
 
-        return $this->keSemuaPemilik('aduan', 'Laporan kerusakan baru dari ' . $namaPenghuni . ' (Kamar ' . $nomorKamar
+        return $this->keSemuaPemilik('aduan', 'Aduan ' . $label . ' baru dari ' . $namaPenghuni . ' (Kamar ' . $nomorKamar
             . '): ' . $ringkasan, null, $idLaporan);
     }
 
@@ -229,7 +230,9 @@ class NotifikasiService
                     ? ['pemilik/konfirmasi-tunai', 'pemilik/pembayaran']
                     : ['pemilik/pembayaran', 'pemilik/tagihan'],
                 'perpanjangan' => ['pemilik/perpanjangan', 'pemilik/penghuni'],
-                'aduan'        => ['pemilik/kerusakan'],
+                'aduan'        => $notif['id_laporan'] !== null
+                    ? ['pemilik/kerusakan/' . (int) $notif['id_laporan'], 'pemilik/kerusakan']
+                    : ['pemilik/kerusakan'],
                 'piket'        => ['pemilik/piket'],
                 default        => ['pemilik/tagihan'],      // tagihan, denda, meteran
             },
@@ -237,7 +240,7 @@ class NotifikasiService
                 'tagihan', 'denda', 'pembayaran', 'meteran' => $idTagihan !== null
                     ? ['penghuni/tagihan/' . $idTagihan . '/bayar', 'penghuni/tagihan']
                     : ['penghuni/tagihan'],
-                'aduan'        => ['penghuni/kerusakan'],
+                'aduan'        => ['penghuni/kerusakan/saya', 'penghuni/kerusakan'],
                 'piket'        => ['penghuni/piket'],
                 'perpanjangan' => ['penghuni/sewa'],
                 default        => ['penghuni/tagihan'],      // pemesanan disetujui -> lanjut bayar
