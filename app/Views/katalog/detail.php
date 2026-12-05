@@ -53,6 +53,7 @@ $ringkas = implode(' · ', array_slice($fasilitas, 0, 3));
         <div class="card p-4 panel-lengket">
             <span class="lencana <?= $tersedia ? 'lencana-hijau' : 'lencana-abu' ?> align-self-start"><?= $tersedia ? 'Tersedia' : 'Terisi' ?></span>
             <h1 class="h3 mt-2 mb-1">Kamar <?= esc($kamar['nomor_kamar']) ?></h1>
+            <p class="teks-kecil mb-0">Lantai <?= esc($kamar['lantai']) ?> · <?= esc($kamar['ukuran']) ?> · Dinding <?= esc($kamar['jenis_dinding']) ?></p>
             <p class="teks-kecil mb-0"><?= esc($ringkas) ?></p>
 
             <hr class="my-3">

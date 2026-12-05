@@ -4,7 +4,7 @@ $action = $ubah ? site_url('pemilik/kamar/' . $kamar['id_kamar'] . '/perbarui') 
 $nilai  = static fn (string $kolom) => (string) old($kolom, $kamar[$kolom] ?? '');
 $harga  = $nilai('harga_sewa_tahunan');
 ?>
-<?= $this->extend('layouts/main') ?>
+<?= $this->extend('layouts/pemilik') ?>
 
 <?= $this->section('content') ?>
 <a href="<?= site_url('pemilik/kamar') ?>" class="text-decoration-none">&larr; Kembali ke daftar kamar</a>
@@ -22,6 +22,28 @@ $harga  = $nilai('harga_sewa_tahunan');
                 <label for="nomor_kamar" class="form-label">Nomor Kamar</label>
                 <input type="text" class="form-control" id="nomor_kamar" name="nomor_kamar" maxlength="10" required
                        value="<?= esc($nilai('nomor_kamar')) ?>" placeholder="contoh: K-06">
+            </div>
+
+            <div class="mb-3">
+                <label for="lantai" class="form-label">Lantai</label>
+                <select class="form-select" id="lantai" name="lantai" required>
+                    <option value="">Pilih lantai</option>
+                    <?php foreach (['1', '2'] as $val): ?>
+                        <option value="<?= $val ?>" <?= $nilai('lantai') === $val ? 'selected' : '' ?>>Lantai <?= $val ?></option>
+                    <?php endforeach ?>
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <label for="ukuran" class="form-label">Ukuran</label>
+                <input type="text" class="form-control" id="ukuran" name="ukuran" maxlength="20" required
+                       value="<?= esc($nilai('ukuran')) ?>" placeholder="contoh: 3 x 4 m">
+            </div>
+
+            <div class="mb-3">
+                <label for="jenis_dinding" class="form-label">Jenis Dinding</label>
+                <input type="text" class="form-control" id="jenis_dinding" name="jenis_dinding" maxlength="50" required
+                       value="<?= esc($nilai('jenis_dinding')) ?>" placeholder="contoh: Tembok bata">
             </div>
 
             <div class="mb-3">
