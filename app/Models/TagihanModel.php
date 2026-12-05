@@ -11,7 +11,7 @@ use RuntimeException;
 
 /**
  * Model tabel `tagihan`
- * Semua jenis tagihan (DP, pelunasan, listrik_air, denda_piket, menginap_pengunjung).
+ * Semua jenis tagihan (DP, pelunasan, listrik_air, denda_piket).
  *
  * Tagihan sewa (dp / pelunasan) HANYA dibuat lewat buatTagihanSewa(), supaya pemesanan baru
  * (Kartu 3), perpanjangan sewa, dan kartu lain yang butuh tagihan sewa memakai aturan yang sama.
@@ -42,7 +42,6 @@ class TagihanModel extends Model
         'pelunasan'           => 'Pelunasan sewa',
         'listrik_air'         => 'Listrik & air',
         'denda_piket'         => 'Denda piket',
-        'menginap_pengunjung' => 'Menginap pengunjung',
     ];
 
     /** Jenis tagihan sewa: hanya dua ini yang dibuat oleh buatTagihanSewa(). */
@@ -306,7 +305,7 @@ class TagihanModel extends Model
     public function milikPengguna(int $idPengguna): array
     {
         return $this->db->table('tagihan t')
-            ->select('t.*, k.nomor_kamar, tb.periode, tb.tagihan_listrik, tb.tagihan_air, '
+            ->select('t.*, k.nomor_kamar, DATE_FORMAT(tb.periode, \'%Y-%m\') AS periode, tb.tagihan_listrik, tb.tagihan_air, '
                 . 'tb.tagihan_sampah, tb.tagihan_pengunjung')
             ->join('sewa s', 's.id_sewa = t.id_sewa')
             ->join('pemesanan m', 'm.id_pemesanan = s.id_pemesanan')
@@ -445,7 +444,7 @@ class TagihanModel extends Model
     {
         return $this->db->query(
             'SELECT t.*, k.nomor_kamar, s.tanggal_mulai, s.tanggal_berakhir,
-                    tb.periode, pk.tanggal_piket,
+                    DATE_FORMAT(tb.periode, \'%Y-%m\') AS periode, pk.tanggal_piket,
                     (SELECT b.id_pembayaran FROM pembayaran b
                       WHERE b.id_tagihan = t.id_tagihan AND b.metode = \'qris\'
                         AND b.status_pembayaran = \'menunggu\' AND b.waktu_kedaluwarsa > ?

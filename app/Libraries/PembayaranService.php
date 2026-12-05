@@ -342,7 +342,7 @@ class PembayaranService
             ->where('id_tagihan', $bayar['id_tagihan'])
             ->where('id_pembayaran !=', $bayar['id_pembayaran'])
             ->where('status_pembayaran', 'menunggu')
-            ->update(['status_pembayaran' => 'kedaluwarsa']);
+            ->update(['status_pembayaran' => 'gagal']);
 
         // Sewa baru menjadi aktif setelah DP dan pelunasan lunas
         $idSewa = (int) $db->table('tagihan')->select('id_sewa')->where('id_tagihan', $bayar['id_tagihan'])->get()->getRow('id_sewa');

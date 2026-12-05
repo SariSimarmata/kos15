@@ -20,6 +20,7 @@ final class InfoKosAturanTest extends CIUnitTestCase
             'jadwal_pengingat'          => '7,3,1',
             'tarif_listrik_per_kwh'     => '1500',
             'tarif_air_per_m3'          => '5000',
+            'tarif_sampah_per_penghuni' => '5000',
             'denda_piket_per_hari'      => '20000',
             'tarif_menginap_per_hari'   => '5000',
             'batas_menginap_per_minggu' => '3',
@@ -134,13 +135,26 @@ final class InfoKosAturanTest extends CIUnitTestCase
     {
         $info = InfoKosModel::rapikan([
             'id_info' => '1', 'lokasi' => 'x', 'jadwal_pengingat' => '7,3,1', 'no_whatsapp' => '0812',
-            'tarif_listrik_per_kwh' => '1500.00', 'tarif_air_per_m3' => '5000.00',
+            'tarif_listrik_per_kwh' => '1500.00', 'tarif_air_per_m3' => '5000.00', 'tarif_sampah_per_penghuni' => '5000.00',
             'denda_piket_per_hari' => '20000.00', 'tarif_menginap_per_hari' => '5000.00',
             'batas_menginap_per_minggu' => '3',
         ]);
         $this->assertSame(1500.0, $info['tarif_listrik_per_kwh']);
+        $this->assertSame(5000.0, $info['tarif_sampah_per_penghuni']);
         $this->assertSame(3, $info['batas_menginap_per_minggu']);
         $this->assertSame([7, 3, 1], $info['pengingat']);
+    }
+
+    public function testRapikanSampahBawaanLimaRibuBilaKolomKosong(): void
+    {
+        // Kolom tidak ada (database lama): tampil Rp5.000, bukan Rp0
+        $info = InfoKosModel::rapikan(['id_info' => '1', 'tarif_listrik_per_kwh' => '1500.00']);
+        $this->assertSame(5000.0, $info['tarif_sampah_per_penghuni']);
+        $this->assertSame(0.0, $info['denda_piket_per_hari']);
+
+        // Pemilik sengaja mengisi 0: tetap 0
+        $info = InfoKosModel::rapikan(['id_info' => '1', 'tarif_sampah_per_penghuni' => '0.00']);
+        $this->assertSame(0.0, $info['tarif_sampah_per_penghuni']);
     }
 
     public function testUntukDisimpanMembulatkanDuaDesimal(): void

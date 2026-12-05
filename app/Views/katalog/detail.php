@@ -65,8 +65,9 @@ $ringkas = implode(' · ', array_slice($fasilitas, 0, 3));
 
             <div class="banner-info mb-3">
                 <strong class="d-block mb-1">Tagihan bulanan</strong>
-                Listrik, air, dan sampah ditagih setiap bulan di luar sewa. Totalnya dikurangi uang menginap tamu, lalu dibagi rata ke semua penghuni.
+                Listrik, air, dan sampah ditagih setiap bulan di luar sewa. Listrik dibagi rata ke penghuni di lantai yang sama, air dibagi rata ke semua penghuni, dan sampah tetap per penghuni.
                 <?php if ($info): ?>
+                    Sampah <?= rupiah($info['tarif_sampah_per_penghuni']) ?> per penghuni per bulan.
                     Tamu menginap <?= rupiah($info['tarif_menginap_per_hari']) ?> per hari, maksimal <?= esc($info['batas_menginap_per_minggu']) ?> hari.
                 <?php endif; ?>
             </div>

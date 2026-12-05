@@ -129,7 +129,7 @@ class NotifikasiService
             ->join('pemesanan p', 'p.id_pemesanan = s.id_pemesanan')
             ->join('pengguna g', 'g.id_pengguna = p.id_pengguna')
             ->where('t.status_tagihan', 'belum_bayar')
-            ->where('t.tanggal_jatuh_tempo', $jatuhTempo)
+            ->where('DATE(t.tanggal_jatuh_tempo) = ' . db_connect()->escape($jatuhTempo), null, false)
             ->whereIn('s.status_sewa', ['menunggu_pembayaran', 'aktif'])
             ->orderBy('t.id_tagihan', 'ASC')
             ->get()->getResultArray();

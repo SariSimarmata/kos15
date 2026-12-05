@@ -192,7 +192,7 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
 
 **Notifikasi** dikirim lewat `model(NotifikasiModel::class)->kirim($idPengguna, 'pemesanan', 'Pesan')`, lalu lonceng di navbar menghitungnya otomatis.
 
-**Akun uji** (kata sandi `password123`): `pemilik`, `budi` (penghuni), `rina` (calon penghuni).
+**Akun uji** (kata sandi `password123`): `pemilik`, `budi` dan `sari` (penghuni), `rina` dan `Fiqa` (calon penghuni).
 
 ---
 

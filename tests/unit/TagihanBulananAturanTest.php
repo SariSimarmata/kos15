@@ -58,14 +58,32 @@ final class TagihanBulananAturanTest extends CIUnitTestCase
         }
     }
 
-    public function testSampahRupiah(): void
+    public function testSampahTetapPerPenghuni(): void
     {
-        $this->assertSame(7500, TagihanBulananModel::sampahRupiah('7500'));
-        $this->assertSame(7500, TagihanBulananModel::sampahRupiah('7.500'));
-        $this->assertSame(0, TagihanBulananModel::sampahRupiah('0'));
-        foreach (['', '-1', '7500,5', 'abc'] as $salah) {
-            $this->assertNull(TagihanBulananModel::sampahRupiah($salah), "'{$salah}'");
+        // Sampah Rp5.000 per penghuni: total = tarif x jumlah penghuni, dibagi rata kembali menjadi Rp5.000
+        foreach ([1, 2, 7, 12] as $jumlah) {
+            $bagi = TagihanBulananModel::bagiRata(5000 * $jumlah, $jumlah);
+            $this->assertSame(array_fill(0, $jumlah, 5000), $bagi);
         }
+    }
+
+    public function testAirSeluruhKosDibagiSemuaPenghuni(): void
+    {
+        // Air 10 m3 x Rp5.000 = Rp50.000 dibagi 3 penghuni di kedua lantai: jumlahnya tetap Rp50.000
+        $air  = TagihanBulananModel::hitungPemakaian(30000, 31000, '5000.00')['biaya'];
+        $bagi = TagihanBulananModel::bagiRata($air, 3);
+        $this->assertSame(50000, $air);
+        $this->assertSame([16667, 16667, 16666], $bagi);
+        $this->assertSame(50000, array_sum($bagi));
+    }
+
+    public function testListrikPerLantaiDibagiPenghuniLantaiItu(): void
+    {
+        // Lantai 1: 120 kWh x Rp1.500 = Rp180.000 dibagi 3 penghuni. Lantai 2: 30 kWh = Rp45.000 dibagi 2 penghuni.
+        $lantai1 = TagihanBulananModel::bagiRata(TagihanBulananModel::hitungPemakaian(200000, 212000, '1500.00')['biaya'], 3);
+        $lantai2 = TagihanBulananModel::bagiRata(TagihanBulananModel::hitungPemakaian(50000, 53000, '1500.00')['biaya'], 2);
+        $this->assertSame([60000, 60000, 60000], $lantai1);
+        $this->assertSame([22500, 22500], $lantai2);
     }
 
     public function testTampilSatuan(): void

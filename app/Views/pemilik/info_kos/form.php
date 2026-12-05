@@ -19,7 +19,7 @@ $angka = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '
 ?>
 <div class="header-halaman">
     <h1 class="judul-halaman mb-1">Info Kos dan Tarif</h1>
-    <p class="mb-0">Tarif di sini dipakai untuk tagihan listrik dan air, denda piket, dan biaya tamu menginap.</p>
+    <p class="mb-0">Tarif di sini dipakai untuk tagihan listrik, air, dan sampah, denda piket, dan biaya tamu menginap.</p>
 </div>
 
 <form action="<?= site_url('pemilik/info-kos/simpan') ?>" method="post" novalidate>
@@ -61,6 +61,7 @@ $angka = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '
                 $satuan = match ($kolom) {
                     'tarif_listrik_per_kwh' => 'Rupiah per kWh',
                     'tarif_air_per_m3'      => 'Rupiah per m³',
+                    'tarif_sampah_per_penghuni' => 'Rupiah per penghuni per bulan',
                     'denda_piket_per_hari'  => 'Rupiah per hari tidak piket',
                     default                 => 'Rupiah per hari per tamu',
                 };

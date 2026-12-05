@@ -302,7 +302,7 @@ class Penghuni extends BaseController
                 $db->table('pembayaran')->whereIn('id_tagihan', $idTagihan)->delete();
             }
             if ($idSewa !== []) {
-                foreach (['tagihan_bulanan', 'piket', 'kunjungan_menginap', 'pengajuan_perpanjangan', 'tagihan'] as $tabel) {
+                foreach (['kunjungan_menginap', 'tagihan_bulanan', 'piket', 'pengajuan_perpanjangan', 'tagihan'] as $tabel) {
                     $db->table($tabel)->whereIn('id_sewa', $idSewa)->delete();
                 }
                 $db->table('sewa')->whereIn('id_sewa', $idSewa)->delete();

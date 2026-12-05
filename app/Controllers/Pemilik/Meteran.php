@@ -7,21 +7,25 @@ use App\Models\InfoKosModel;
 use App\Models\NotifikasiModel;
 use App\Models\TagihanBulananModel;
 use App\Models\TagihanModel;
-use CodeIgniter\HTTP\RedirectResponse;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
 
 /**
- * Input bulanan pemilik (Kartu 9): angka meteran listrik dan air serta biaya sampah per penghuni.
- * Sistem menghitung memakai tarif dari info_kos, lalu membuat tagihan jenis listrik_air.
- * Route dilindungi filter 'peran:pemilik' di Config/Routes.php.
+ * Input meteran bulanan, dipisah per lantai (Kartu 6), diakses pemilik.
+ *
+ * Halaman: bulan dan tarif di atas, kartu air (satu meteran seluruh kos, diisi sekali), lalu tab lantai
+ * yang berisi meteran listrik lantai itu dan detail tagihan per penghuni.
+ * Listrik: tiap lantai punya meteran sendiri, biayanya dibagi penghuni lantai itu.
+ * Air: biayanya dibagi seluruh penghuni. Air dicatat saat lantai pertama ditagih; sesudah itu kartu air terkunci.
+ * Sampah: tarif tetap per penghuni dari Info Kos (bawaan Rp5.000), tidak diinput di sini.
+ * Perhitungannya ada di TagihanBulananModel::terbitkanLantai().
  */
 class Meteran extends BaseController
 {
     protected $helpers = ['form', 'url', 'kos', 'tanggal'];
 
-    /** GET /pemilik/meteran?periode=YYYY-MM (bawaan: bulan lalu) */
+    /** GET /pemilik/meteran?periode=YYYY-MM&lantai=1|2 (bawaan: bulan lalu, lantai 1) */
     public function index()
     {
         $hariIni = TagihanModel::hariIni();
@@ -29,180 +33,142 @@ class Meteran extends BaseController
         if (! TagihanBulananModel::periodeValid($periode) || $periode > substr($hariIni, 0, 7)) {
             $periode = TagihanBulananModel::periodeBulanLalu($hariIni);
         }
+        $lantai = (string) $this->request->getGet('lantai') === '2' ? 2 : 1;
+
+        $model     = model(TagihanBulananModel::class);
+        $semua     = $model->sewaUntukPeriode($periode);
+        $perLantai = [1 => [], 2 => []];
+        foreach ($semua as $urutan => $b) {
+            $b['posisi'] = $urutan;   // urutan di seluruh kos (nomor kamar), dipakai membagi sisa rupiah air
+            $perLantai[(int) $b['lantai']][] = $b;
+        }
+
+        $info = model(InfoKosModel::class)->ambil();
 
         return view('pemilik/meteran/form', [
-            'judul'      => 'Input Meteran Bulanan',
-            'periode'    => $periode,
+            'judul'       => 'Input Meteran Bulanan',
+            'periode'     => $periode,
             'periodeMaks' => substr($hariIni, 0, 7),
-            'jatuhTempo' => TagihanBulananModel::jatuhTempo($periode, $hariIni),
-            'info'       => model(InfoKosModel::class)->ambil(),
-            'baris'      => model(TagihanBulananModel::class)->sewaUntukPeriode($periode),
+            'jatuhTempo'  => TagihanBulananModel::jatuhTempo($periode, $hariIni),
+            'info'        => $info,
+            'lantai'      => $lantai,
+            'perLantai'   => $perLantai,
+            'jumlahSemua' => count($semua),
+            'airBulan'    => $model->biayaAir($periode),       // air seluruh kos bulan itu, atau null bila belum dicatat
+            'sampahBulan' => $model->biayaSampah($periode),
+            'tarifSampah' => (int) round($info['tarif_sampah_per_penghuni']),
         ]);
     }
 
     /**
      * POST /pemilik/meteran/simpan
-     * Form berisi baris[id_sewa][listrik_awal|listrik_akhir|air_awal|air_akhir|sampah].
-     * Baris yang dikosongkan semua dilewati. Tiap baris diproses dalam transaksinya sendiri,
-     * jadi satu baris yang salah tidak membatalkan baris lain.
+     * Form berisi periode, lantai (dari tombol Buat Tagihan yang ditekan), listrik_awal_{lantai},
+     * listrik_akhir_{lantai}, dan air_awal, air_akhir (air hanya dibaca bila air bulan itu belum tercatat). Satu kali simpan membuat tagihan semua penghuni di lantai itu,
+     * atau tidak sama sekali.
      */
-    public function simpan(): RedirectResponse
+    public function simpan()
     {
         $hariIni = TagihanModel::hariIni();
         $periode = (string) $this->request->getPost('periode');
-
         if (! TagihanBulananModel::periodeValid($periode) || $periode > substr($hariIni, 0, 7)) {
-            return redirect()->to('pemilik/meteran')
-                ->with('gagal', 'Periode tidak valid. Pilih bulan sampai bulan ini.');
+            return redirect()->to('pemilik/meteran')->with('gagal', 'Bulan pemakaian tidak valid.');
         }
 
-        $kembali = 'pemilik/meteran?periode=' . $periode;
-        $kiriman = $this->request->getPost('baris');
-        if (! is_array($kiriman) || $kiriman === []) {
-            return redirect()->to($kembali)->with('gagal', 'Tidak ada data yang dikirim.');
+        $lantai = (int) $this->request->getPost('lantai');
+        if (! in_array($lantai, [1, 2], true)) {
+            return redirect()->to('pemilik/meteran?periode=' . $periode)->with('gagal', 'Lantai harus 1 atau 2.');
+        }
+        $kembali = 'pemilik/meteran?periode=' . $periode . '&lantai=' . $lantai;
+
+        $model = model(TagihanBulananModel::class);
+        $info  = model(InfoKosModel::class)->ambil();
+        $air   = $model->biayaAir($periode);   // sudah tercatat oleh lantai lain: angka form diabaikan
+
+        try {
+            $meter = $this->bacaForm($info, $air === null, $lantai);
+
+            $hasil = $model->terbitkanLantai($periode, $lantai, $meter, (int) round($info['tarif_sampah_per_penghuni']), $hariIni);
+        } catch (DomainException | InvalidArgumentException $e) {
+            return redirect()->to($kembali)->withInput()->with('gagal', $e->getMessage());
+        } catch (Throwable $e) {
+            log_message('error', 'Input meteran lantai ' . $lantai . ' ' . $periode . ' gagal: ' . $e->getMessage());
+
+            return redirect()->to($kembali)->withInput()
+                ->with('gagal', 'Gagal menyimpan, tidak ada data yang berubah. Coba lagi.');
         }
 
-        $tarif    = model(InfoKosModel::class)->ambil();
-        $model    = model(TagihanBulananModel::class);
-        $sewaOk   = array_column($model->sewaUntukPeriode($periode), null, 'id_sewa');
-        $galat    = [];   // id_sewa => pesan (tampil di barisnya)
-        $galatUmum = [];  // pesan untuk baris yang tidak ada di halaman (data tidak wajar), tampil di atas
-        $berhasil = [];   // baris rincian untuk pesan sukses
-
-        foreach ($kiriman as $idSewa => $isi) {
-            $idSewa = (int) $idSewa;
-            $isi    = is_array($isi) ? $isi : [];
-
-            // Semua kolom kosong = baris dilewati
-            if (implode('', array_map(static fn ($v) => trim((string) $v), $isi)) === '') {
-                continue;
-            }
-
-            $sewa = $sewaOk[$idSewa] ?? null;
-            if ($sewa === null) {
-                $galatUmum[] = 'Sewa nomor ' . $idSewa . ' tidak punya sewa aktif pada bulan tersebut.';
-                continue;
-            }
-            if ($sewa['id_tagih_bulanan'] !== null) {
-                $galat[$idSewa] = 'Tagihan bulan ini sudah dibuat dan tidak bisa dibuat dua kali.';
-                continue;
-            }
-
+        // Notifikasi dikirim setelah tagihan tersimpan. Kalau gagal, tagihan tetap sah dan hanya dicatat di log.
+        $namaPeriode = TagihanModel::periode(['periode' => $periode, 'jenis_tagihan' => 'listrik_air']);
+        foreach ($hasil['tagihan'] as $t) {
             try {
-                $hasil = $this->prosesBaris($sewa, $periode, $isi, $tarif, $hariIni);
-            } catch (DomainException | InvalidArgumentException $e) {
-                $galat[$idSewa] = $e->getMessage();
-                continue;
+                model(NotifikasiModel::class)->kirim(
+                    $t['id_pengguna'],
+                    'tagihan',
+                    'Tagihan listrik, air & sampah ' . $namaPeriode . ' kamar ' . $t['kamar'] . ' sebesar ' . rupiah($t['total'])
+                    . ' jatuh tempo ' . tanggal_indonesia($t['tanggal_jatuh_tempo']) . '.',
+                    $t['id_tagihan']
+                );
             } catch (Throwable $e) {
-                log_message('error', 'Input meteran sewa ' . $idSewa . ' ' . $periode . ' gagal: ' . $e->getMessage());
-                $galat[$idSewa] = 'Gagal menyimpan, tidak ada data yang berubah. Coba lagi.';
-                continue;
+                log_message('error', 'Notifikasi tagihan listrik_air ' . $t['id_tagihan'] . ' gagal: ' . $e->getMessage());
             }
-
-            $berhasil[] = $hasil;
         }
 
-        $redirect = redirect()->to($kembali);
+        $hasil['kwh'] = TagihanBulananModel::tampilSatuan($meter['listrik']['akhir100'] - $meter['listrik']['awal100']);
+        $hasil['m3']  = $meter['air'] !== null
+            ? TagihanBulananModel::tampilSatuan($meter['air']['akhir100'] - $meter['air']['awal100'])
+            : TagihanBulananModel::tampilSatuan((int) round(((float) $air['meteran_akhir'] - (float) $air['meteran_awal']) * 100));
+        $hasil['tarif_listrik'] = (float) $info['tarif_listrik_per_kwh'];
+        $hasil['tarif_air']     = (float) $info['tarif_air_per_m3'];
+        $hasil['tarif_sampah']  = (int) round($info['tarif_sampah_per_penghuni']);
 
-        if ($berhasil !== []) {
-            $redirect = $redirect->with('sukses', $this->pesanSukses($berhasil))
-                ->with('rincian_meteran', $berhasil);
-        }
-        if ($galat !== [] || $galatUmum !== []) {
-            $jumlah = count($galat) + count($galatUmum);
-            $pesan  = $berhasil === []
-                ? 'Tagihan belum dibuat.'
-                : $jumlah . ' baris belum bisa disimpan.';
-            $pesan .= $galat !== [] ? ' Periksa baris yang bertanda merah.' : '';
-            $pesan .= $galatUmum !== [] ? ' ' . implode(' ', $galatUmum) : '';
-
-            $redirect = $redirect->with('galat_baris', $galat)->with('gagal', trim($pesan))->withInput();
-        }
-        if ($berhasil === [] && $galat === [] && $galatUmum === []) {
-            $redirect = $redirect->with('gagal', 'Belum ada angka yang diisi.');
-        }
-
-        return $redirect;
+        return redirect()->to($kembali)
+            ->with('sukses', 'Tagihan Lantai ' . $lantai . ' dibuat untuk ' . count($hasil['tagihan']) . ' penghuni, total '
+                . rupiah(array_sum(array_column($hasil['tagihan'], 'total'))) . '.')
+            ->with('rincian_meteran', $hasil);
     }
 
     /**
-     * Validasi satu baris, hitung memakai tarif info_kos, buat tagihan, lalu kirim notifikasi.
+     * Membaca dan memvalidasi isian form, lalu menghitung biaya listrik (dan air bila $bacaAir) satu bulan.
+     * Meteran air tidak dibaca bila air bulan itu sudah tercatat oleh lantai lain.
      *
-     * @return array<string, mixed> rincian untuk pesan hasil
+     * @return array{listrik: array, air: array|null} awal100, akhir100, dan biaya untuk tiap jenis
+     *
+     * @throws InvalidArgumentException bila ada isian yang salah
      */
-    private function prosesBaris(array $sewa, string $periode, array $isi, array $tarif, string $hariIni): array
+    private function bacaForm(array $tarif, bool $bacaAir, int $lantai): array
     {
-        $ambil = static fn (string $kunci): ?string => isset($isi[$kunci]) ? trim((string) $isi[$kunci]) : null;
+        $ambil = fn (string $kunci): string => trim((string) $this->request->getPost($kunci));
 
-        $angka = [];
-        foreach (['listrik_awal' => 'Meter listrik awal', 'listrik_akhir' => 'Meter listrik akhir',
-            'air_awal' => 'Meter air awal', 'air_akhir' => 'Meter air akhir'] as $kunci => $label) {
-            $nilai = TagihanBulananModel::keSeratus($ambil($kunci));
-            if ($nilai === null) {
-                throw new InvalidArgumentException($label . ' harus berupa angka tidak negatif (maksimal 2 angka desimal).');
+        $jenisDibaca = ['listrik' => ['tarif_listrik_per_kwh', 'Meter listrik']];
+        if ($bacaAir) {
+            $jenisDibaca['air'] = ['tarif_air_per_m3', 'Meter air'];
+        }
+
+        $meter = ['listrik' => null, 'air' => null];
+        foreach ($jenisDibaca as $jenis => [$kolomTarif, $label]) {
+            $angka = [];
+            foreach (['awal' => $label . ' awal', 'akhir' => $label . ' akhir'] as $sisi => $nama) {
+                // Listrik punya kolom per lantai (listrik_awal_1, listrik_akhir_2, ...), air satu untuk seluruh kos
+                $kunci = $jenis === 'listrik' ? 'listrik_' . $sisi . '_' . $lantai : 'air_' . $sisi;
+                $nilai = TagihanBulananModel::keSeratus($ambil($kunci));
+                if ($nilai === null) {
+                    throw new InvalidArgumentException($nama . ' harus berupa angka tidak negatif (maksimal 2 angka desimal).');
+                }
+                $angka[$sisi] = $nilai;
             }
-            $angka[$kunci] = $nilai;
+
+            try {
+                $hitung = TagihanBulananModel::hitungPemakaian($angka['awal'], $angka['akhir'], $tarif[$kolomTarif]);
+            } catch (InvalidArgumentException) {
+                throw new InvalidArgumentException($label . ' akhir tidak boleh lebih kecil daripada meter awal.');
+            }
+            $meter[$jenis] = [
+                'awal100'  => $angka['awal'],
+                'akhir100' => $angka['akhir'],
+                'biaya'    => $hitung['biaya'],
+            ];
         }
 
-        $sampah = TagihanBulananModel::sampahRupiah($ambil('sampah'));
-        if ($sampah === null) {
-            throw new InvalidArgumentException('Biaya sampah harus berupa rupiah bulat, tidak negatif. Isi 0 bila tidak ada.');
-        }
-
-        try {
-            $listrik = TagihanBulananModel::hitungPemakaian($angka['listrik_awal'], $angka['listrik_akhir'], $tarif['tarif_listrik_per_kwh']);
-        } catch (InvalidArgumentException) {
-            throw new InvalidArgumentException('Meter listrik akhir tidak boleh lebih kecil daripada meter awal.');
-        }
-        try {
-            $air = TagihanBulananModel::hitungPemakaian($angka['air_awal'], $angka['air_akhir'], $tarif['tarif_air_per_m3']);
-        } catch (InvalidArgumentException) {
-            throw new InvalidArgumentException('Meter air akhir tidak boleh lebih kecil daripada meter awal.');
-        }
-
-        $dibuat = model(TagihanBulananModel::class)->terbitkan(
-            (int) $sewa['id_sewa'],
-            $periode,
-            $listrik['biaya'],
-            $air['biaya'],
-            $sampah,
-            $hariIni
-        );
-
-        // Notifikasi dikirim setelah tagihan tersimpan. Kalau gagal, tagihan tetap sah dan hanya dicatat di log.
-        try {
-            model(NotifikasiModel::class)->kirim(
-                (int) $dibuat['id_pengguna'],
-                'tagihan',
-                'Tagihan listrik & air ' . TagihanModel::periode(['periode' => $periode, 'jenis_tagihan' => 'listrik_air'])
-                . ' kamar ' . $sewa['nomor_kamar'] . ' sebesar ' . rupiah($dibuat['jumlah_tagihan'])
-                . ' jatuh tempo ' . tanggal_indonesia($dibuat['tanggal_jatuh_tempo']) . '.',
-                (int) $dibuat['id_tagihan']
-            );
-        } catch (Throwable $e) {
-            log_message('error', 'Notifikasi tagihan listrik_air ' . $dibuat['id_tagihan'] . ' gagal: ' . $e->getMessage());
-        }
-
-        return [
-            'nama'         => $sewa['nama_penghuni'],
-            'kamar'        => $sewa['nomor_kamar'],
-            'kwh'          => TagihanBulananModel::tampilSatuan($listrik['pemakaian100']),
-            'tarif_listrik' => (float) $tarif['tarif_listrik_per_kwh'],
-            'listrik'      => $listrik['biaya'],
-            'm3'           => TagihanBulananModel::tampilSatuan($air['pemakaian100']),
-            'tarif_air'    => (float) $tarif['tarif_air_per_m3'],
-            'air'          => $air['biaya'],
-            'sampah'       => $sampah,
-            'total'        => $dibuat['jumlah_tagihan'],
-            'jatuh_tempo'  => $dibuat['tanggal_jatuh_tempo'],
-        ];
-    }
-
-    /** Ringkasan satu kalimat untuk flash; rincian hitungan lengkap tampil di halaman. */
-    private function pesanSukses(array $berhasil): string
-    {
-        $total = array_sum(array_column($berhasil, 'total'));
-
-        return count($berhasil) . ' tagihan listrik dan air dibuat, total ' . rupiah($total) . '.';
+        return $meter;
     }
 }
