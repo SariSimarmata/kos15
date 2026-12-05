@@ -33,6 +33,7 @@ class InfoKosModel extends Model
         'no_whatsapp',
         'tarif_listrik_per_kwh',
         'tarif_air_per_m3',
+        'tarif_sampah_per_penghuni',
         'denda_piket_per_hari',
         'tarif_menginap_per_hari',
         'batas_menginap_per_minggu',
@@ -45,6 +46,7 @@ class InfoKosModel extends Model
     public const TARIF = [
         'tarif_listrik_per_kwh'   => 'Tarif listrik per kWh',
         'tarif_air_per_m3'        => 'Tarif air per m³',
+        'tarif_sampah_per_penghuni' => 'Biaya sampah per penghuni',
         'denda_piket_per_hari'    => 'Denda piket per hari',
         'tarif_menginap_per_hari' => 'Tarif menginap per hari',
     ];
@@ -63,6 +65,7 @@ class InfoKosModel extends Model
         'no_whatsapp'               => '',
         'tarif_listrik_per_kwh'     => 0,
         'tarif_air_per_m3'          => 0,
+        'tarif_sampah_per_penghuni' => 5000,
         'denda_piket_per_hari'      => 0,
         'tarif_menginap_per_hari'   => 0,
         'batas_menginap_per_minggu' => 3,
@@ -88,7 +91,8 @@ class InfoKosModel extends Model
     public static function rapikan(array $baris): array
     {
         foreach (array_keys(self::TARIF) as $kolom) {
-            $baris[$kolom] = (float) ($baris[$kolom] ?? 0);
+            // Kolom belum ada / kosong (NULL): pakai nilai bawaan (sampah Rp5.000). Angka 0 yang memang tersimpan tetap 0.
+            $baris[$kolom] = (float) ($baris[$kolom] ?? self::BAWAAN[$kolom] ?? 0);
         }
         $baris['batas_menginap_per_minggu'] = (int) ($baris['batas_menginap_per_minggu'] ?? 3);
         $baris['pengingat']                 = self::daftarPengingat((string) ($baris['jadwal_pengingat'] ?? ''));

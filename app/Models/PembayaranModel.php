@@ -55,7 +55,7 @@ class PembayaranModel extends Model
     {
         return $this->select('pembayaran.*, tagihan.jenis_tagihan, tagihan.jumlah_tagihan, '
                 . 'tagihan.tanggal_jatuh_tempo, tagihan.status_tagihan, pemesanan.id_pengguna, kamar.nomor_kamar, '
-                . 'sewa.tanggal_mulai, sewa.tanggal_berakhir, tagihan_bulanan.periode, piket.tanggal_piket, '
+                . 'sewa.tanggal_mulai, sewa.tanggal_berakhir, DATE_FORMAT(tagihan_bulanan.periode, \'%Y-%m\') AS periode, piket.tanggal_piket, '
                 . 'konfirmator.nama AS nama_konfirmator')
             ->join('tagihan', 'tagihan.id_tagihan = pembayaran.id_tagihan')
             ->join('sewa', 'sewa.id_sewa = tagihan.id_sewa')
@@ -90,7 +90,7 @@ class PembayaranModel extends Model
     {
         return $this->select('pembayaran.*, tagihan.jenis_tagihan, tagihan.tanggal_jatuh_tempo, kamar.nomor_kamar, '
                 . 'penghuni.nama AS nama_penghuni, penghuni.username, '
-                . 'sewa.tanggal_mulai, sewa.tanggal_berakhir, tagihan_bulanan.periode, piket.tanggal_piket')
+                . 'sewa.tanggal_mulai, sewa.tanggal_berakhir, DATE_FORMAT(tagihan_bulanan.periode, \'%Y-%m\') AS periode, piket.tanggal_piket')
             ->join('tagihan', 'tagihan.id_tagihan = pembayaran.id_tagihan')
             ->join('sewa', 'sewa.id_sewa = tagihan.id_sewa')
             ->join('pemesanan', 'pemesanan.id_pemesanan = sewa.id_pemesanan')
@@ -139,7 +139,7 @@ class PembayaranModel extends Model
             ->where('id_pembayaran', $idPembayaran)
             ->where('status_pembayaran', 'menunggu')
             ->where('waktu_kedaluwarsa <=', $sekarangWib)
-            ->update(['status_pembayaran' => 'kedaluwarsa']);
+            ->update(['status_pembayaran' => 'gagal']);
 
         return $this->db->affectedRows() === 1;
     }

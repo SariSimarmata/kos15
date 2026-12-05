@@ -29,7 +29,6 @@ class TagihanBulananModel extends Model
     protected $allowedFields    = [
         'id_sewa',
         'id_tagihan',
-        'id_kunjungan',
         'periode',
         'tagihan_listrik',
         'tagihan_air',
@@ -65,14 +64,6 @@ class TagihanBulananModel extends Model
         return (int) round(((float) $teks) * 100);
     }
 
-    /** Biaya sampah dari form: bilangan bulat rupiah, nol boleh. null bila formatnya salah. */
-    public static function sampahRupiah(?string $teks): ?int
-    {
-        $teks = str_replace(['.', ' '], '', trim((string) $teks));
-
-        return preg_match('/^\d{1,9}$/', $teks) ? (int) $teks : null;
-    }
-
     /**
      * Biaya pemakaian = (meter akhir - meter awal) x tarif, dibulatkan ke rupiah terdekat
      * (setengah ke atas). Contoh: 60 kWh x Rp1.500 = Rp90.000.
@@ -97,6 +88,32 @@ class TagihanBulananModel extends Model
         $biaya = intdiv($pemakaian100 * $tarif100 * 2 + 10000, 20000);
 
         return ['pemakaian100' => $pemakaian100, 'biaya' => $biaya];
+    }
+
+    /**
+     * Membagi $total rupiah ke $jumlah orang secara adil dan tepat: hasilnya bilangan bulat dan
+     * jumlahnya selalu sama dengan $total. Sisa pembagian (1 rupiah per orang) diberikan ke orang
+     * pertama dan seterusnya. Contoh: 20000 dibagi 7 = 2858, 2857, 2857, 2857, 2857, 2857, 2857.
+     *
+     * @return list<int>
+     */
+    public static function bagiRata(int $total, int $jumlah): array
+    {
+        if ($total < 0) {
+            throw new InvalidArgumentException('Total yang dibagi tidak boleh negatif.');
+        }
+        if ($jumlah < 1) {
+            throw new InvalidArgumentException('Jumlah penghuni minimal 1.');
+        }
+
+        $dasar = intdiv($total, $jumlah);
+        $sisa  = $total % $jumlah;
+        $hasil = [];
+        for ($i = 0; $i < $jumlah; $i++) {
+            $hasil[] = $dasar + ($i < $sisa ? 1 : 0);
+        }
+
+        return $hasil;
     }
 
     /** Bilangan "per seratus" untuk tampilan: 6000 -> "60", 6050 -> "60,5", 6005 -> "60,05". */
@@ -150,14 +167,14 @@ class TagihanBulananModel extends Model
 
         return $this->db->table('sewa s')
             ->select('s.id_sewa, s.tanggal_mulai, s.tanggal_berakhir, m.id_pengguna, p.nama AS nama_penghuni, '
-                . 'k.nomor_kamar, tb.id_tagih_bulanan, tb.tagihan_listrik, tb.tagihan_air, tb.tagihan_sampah, '
+                . 'k.nomor_kamar, k.lantai, tb.id_tagih_bulanan, tb.tagihan_listrik, tb.tagihan_air, tb.tagihan_sampah, '
                 . 'tb.id_tagihan, '
                 . '(SELECT x.tagihan_sampah FROM tagihan_bulanan x WHERE x.id_sewa = s.id_sewa '
                 . 'ORDER BY x.periode DESC LIMIT 1) AS sampah_terakhir', false)
             ->join('pemesanan m', 'm.id_pemesanan = s.id_pemesanan')
             ->join('pengguna p', 'p.id_pengguna = m.id_pengguna')
             ->join('kamar k', 'k.id_kamar = m.id_kamar')
-            ->join('tagihan_bulanan tb', 'tb.id_sewa = s.id_sewa AND tb.periode = ' . $this->db->escape($periode), 'left', false)
+            ->join('tagihan_bulanan tb', 'tb.id_sewa = s.id_sewa AND tb.periode = ' . $this->db->escape($periode . '-01'), 'left', false)
             ->where('s.status_sewa', 'aktif')
             ->where('s.tanggal_mulai <=', $akhirBulan)
             ->where('s.tanggal_berakhir >=', $awalBulan)
@@ -213,8 +230,7 @@ class TagihanBulananModel extends Model
             $idBulanan = $this->insert([
                 'id_sewa'            => $idSewa,
                 'id_tagihan'         => null,
-                'id_kunjungan'       => null,
-                'periode'            => $periode,
+                'periode'            => $periode . '-01', // kolom DATE, selalu tanggal 1
                 'tagihan_listrik'    => $listrik,
                 'tagihan_air'        => $air,
                 'tagihan_sampah'     => $sampah,
@@ -264,12 +280,267 @@ class TagihanBulananModel extends Model
         ];
     }
 
+    /** Satu baris biaya_bersama untuk periode, jenis, dan cakupan tertentu, atau null bila belum dicatat. */
+    private function biayaBersama(string $periode, string $jenis, string $cakupan): ?array
+    {
+        $baris = $this->db->table('biaya_bersama')
+            ->where('periode', $periode . '-01')
+            ->where('jenis', $jenis)
+            ->where('cakupan', $cakupan)
+            ->get()->getRowArray();
+
+        return $baris ?: null;
+    }
+
+    /** Biaya air bulan itu untuk seluruh kos (cakupan 'semua'). Dicatat sekali, dipakai bersama kedua lantai. */
+    public function biayaAir(string $periode): ?array
+    {
+        return $this->biayaBersama($periode, 'air', 'semua');
+    }
+
+    /** Biaya sampah bulan itu untuk seluruh kos (cakupan 'semua'). Dicatat sekali, dipakai bersama kedua lantai. */
+    public function biayaSampah(string $periode): ?array
+    {
+        return $this->biayaBersama($periode, 'sampah', 'semua');
+    }
+
+    /**
+     * Membuat tagihan listrik_air untuk SEMUA penghuni satu lantai sekaligus (Kartu 6).
+     *
+     *   listrik = (meter akhir - awal) x tarif, meteran PER LANTAI    dibagi jumlah penghuni lantai itu
+     *   air     = (meter akhir - awal) x tarif, satu meteran SELURUH KOS dibagi jumlah SEMUA penghuni kos
+     *   sampah  = tarif tetap per penghuni (info_kos.tarif_sampah_per_penghuni), tiap penghuni sama besar
+     *
+     * Air dan sampah dicatat sekali per bulan di biaya_bersama (cakupan 'semua'). Lantai yang ditagih
+     * lebih dulu mencatatnya, lantai berikutnya memakai catatan yang sama supaya semua penghuni adil.
+     * Karena itu $meter['air'] hanya wajib diisi bila air bulan itu belum tercatat (null bila sudah).
+     *
+     * Pembagian memakai bagiRata(), jadi jumlah tagihan semua penghuni persis sama dengan totalnya.
+     * Semua tersimpan dalam satu transaksi: biaya_bersama (listrik lantai, serta air dan sampah bila belum ada),
+     * tagihan_bulanan, tagihan, dan rincian_biaya. Kalau satu langkah gagal, tidak ada yang tersimpan.
+     *
+     * @param array{listrik: array{awal100: int, akhir100: int, biaya: int}, air: array{awal100: int, akhir100: int, biaya: int}|null} $meter
+     * @param int $tarifSampah biaya sampah per penghuni (rupiah bulat)
+     *
+     * @return array{lantai: int, jumlah_penghuni: int, listrik: int, air_total: int, sampah_total: int, jumlah_semua: int, tagihan: list<array<string, mixed>>}
+     *
+     * @throws DomainException  aturan bisnis dilanggar (tidak ada penghuni, lantai bulan itu sudah ditagih, air belum diisi, total nol)
+     * @throws RuntimeException penyimpanan gagal
+     */
+    public function terbitkanLantai(string $periode, int $lantai, array $meter, int $tarifSampah, ?string $hariIni = null): array
+    {
+        $hariIni ??= TagihanModel::hariIni();
+
+        if (! self::periodeValid($periode)) {
+            throw new DomainException('Periode harus berformat tahun-bulan, misalnya 2026-10.');
+        }
+        if (! in_array($lantai, [1, 2], true)) {
+            throw new DomainException('Lantai harus 1 atau 2.');
+        }
+        if ($tarifSampah < 0) {
+            throw new DomainException('Biaya sampah tidak boleh negatif.');
+        }
+
+        $semua       = $this->sewaUntukPeriode($periode);          // urut nomor kamar
+        $penghuni    = array_values(array_filter($semua, static fn (array $b): bool => (int) $b['lantai'] === $lantai));
+        $jumlahSemua = count($semua);
+        if ($penghuni === []) {
+            throw new DomainException('Tidak ada penghuni dengan sewa aktif di Lantai ' . $lantai . ' pada bulan ini.');
+        }
+        foreach ($penghuni as $b) {
+            if ($b['id_tagih_bulanan'] !== null) {
+                throw new DomainException('Tagihan Lantai ' . $lantai . ' bulan ini sudah dibuat dan tidak bisa dibuat dua kali.');
+            }
+        }
+
+        $db        = $this->db;
+        $awalBulan = $periode . '-01';
+        $cakupan   = 'lantai_' . $lantai;
+        $nLantai   = count($penghuni);
+
+        $listrikBagi = self::bagiRata($meter['listrik']['biaya'], $nLantai);
+
+        $jatuhTempo = self::jatuhTempo($periode, $hariIni);
+        $hasil      = [];
+
+        $db->transStart();
+
+        try {
+            // Listrik lantai ini sudah tercatat (mis. dua permintaan bersamaan): jangan dobel
+            $sudah = $db->table('biaya_bersama')
+                ->where('periode', $awalBulan)->where('cakupan', $cakupan)
+                ->where('jenis', 'listrik')->countAllResults();
+            if ($sudah > 0) {
+                throw new DomainException('Tagihan Lantai ' . $lantai . ' bulan ini sudah dibuat dan tidak bisa dibuat dua kali.');
+            }
+
+            // Listrik: satu catatan per lantai, dibagi penghuni lantai itu
+            $db->table('biaya_bersama')->insert([
+                'periode'           => $awalBulan,
+                'jenis'             => 'listrik',
+                'cakupan'           => $cakupan,
+                'meteran_awal'      => number_format($meter['listrik']['awal100'] / 100, 2, '.', ''),
+                'meteran_akhir'     => number_format($meter['listrik']['akhir100'] / 100, 2, '.', ''),
+                'total_biaya'       => $meter['listrik']['biaya'],
+                'jumlah_penanggung' => $nLantai,
+            ]);
+            $idListrik = (int) $db->insertID();
+            if ($idListrik < 1) {
+                throw new RuntimeException('Gagal menyimpan biaya listrik lantai.');
+            }
+
+            // Air: satu meteran untuk seluruh kos. Lantai pertama yang ditagih mencatatnya,
+            // lantai berikutnya memakai angka yang sama.
+            $air = $this->biayaAir($periode);
+            if ($air === null) {
+                if ($meter['air'] === null) {
+                    throw new DomainException('Meteran air bulan ini belum diisi.');
+                }
+                $db->table('biaya_bersama')->insert([
+                    'periode'           => $awalBulan,
+                    'jenis'             => 'air',
+                    'cakupan'           => 'semua',
+                    'meteran_awal'      => number_format($meter['air']['awal100'] / 100, 2, '.', ''),
+                    'meteran_akhir'     => number_format($meter['air']['akhir100'] / 100, 2, '.', ''),
+                    'total_biaya'       => $meter['air']['biaya'],
+                    'jumlah_penanggung' => $jumlahSemua,
+                ]);
+                $air = [
+                    'id_biaya'          => (int) $db->insertID(),
+                    'total_biaya'       => $meter['air']['biaya'],
+                    'jumlah_penanggung' => $jumlahSemua,
+                ];
+                if ($air['id_biaya'] < 1) {
+                    throw new RuntimeException('Gagal menyimpan biaya air.');
+                }
+            }
+
+            // Sampah: tarif tetap per penghuni, dicatat sekali per bulan dengan cara yang sama
+            $sampah = $this->biayaSampah($periode);
+            if ($sampah === null) {
+                $totalSampah = $tarifSampah * $jumlahSemua;
+                $db->table('biaya_bersama')->insert([
+                    'periode'           => $awalBulan,
+                    'jenis'             => 'sampah',
+                    'cakupan'           => 'semua',
+                    'meteran_awal'      => null,
+                    'meteran_akhir'     => null,
+                    'total_biaya'       => $totalSampah,
+                    'jumlah_penanggung' => $jumlahSemua,
+                ]);
+                $sampah = [
+                    'id_biaya'          => (int) $db->insertID(),
+                    'total_biaya'       => $totalSampah,
+                    'jumlah_penanggung' => $jumlahSemua,
+                ];
+                if ($sampah['id_biaya'] < 1) {
+                    throw new RuntimeException('Gagal menyimpan biaya sampah.');
+                }
+            }
+
+            $airTotal     = (int) round((float) $air['total_biaya']);
+            $nAir         = max(1, (int) $air['jumlah_penanggung']);
+            $airBagi      = self::bagiRata($airTotal, $nAir);
+            $sampahTotal  = (int) round((float) $sampah['total_biaya']);
+            $nSampah      = max(1, (int) $sampah['jumlah_penanggung']);
+            $sampahBagi   = self::bagiRata($sampahTotal, $nSampah);
+            $urutanGlobal = array_column($semua, 'id_sewa');      // posisi tiap penghuni di seluruh kos
+
+            $tagihanModel = model(TagihanModel::class);
+
+            foreach ($penghuni as $i => $b) {
+                $posisi       = array_search($b['id_sewa'], $urutanGlobal, false);
+                $bagianAir    = $airBagi[$posisi] ?? intdiv($airTotal, $nAir);
+                $bagianSampah = $sampahBagi[$posisi] ?? intdiv($sampahTotal, $nSampah);
+
+                $listrik = $listrikBagi[$i];
+                $total   = $listrik + $bagianAir + $bagianSampah;
+                if ($total <= 0) {
+                    throw new DomainException('Total tagihan ' . $b['nama_penghuni'] . ' nol, tidak ada yang perlu ditagihkan.');
+                }
+
+                $idBulanan = $this->insert([
+                    'id_sewa'            => (int) $b['id_sewa'],
+                    'id_tagihan'         => null,
+                    'periode'            => $awalBulan,
+                    'tagihan_listrik'    => $listrik,
+                    'tagihan_air'        => $bagianAir,
+                    'tagihan_sampah'     => $bagianSampah,
+                    'tagihan_pengunjung' => 0,
+                ]);
+                if ($idBulanan === false || (int) $idBulanan < 1) {
+                    throw new RuntimeException('Gagal menyimpan rincian tagihan bulanan.');
+                }
+
+                $idTagihan = $tagihanModel->insert([
+                    'id_sewa'             => (int) $b['id_sewa'],
+                    'jenis_tagihan'       => 'listrik_air',
+                    'jumlah_tagihan'      => $total,
+                    'tanggal_jatuh_tempo' => $jatuhTempo,
+                    'status_tagihan'      => 'belum_bayar',
+                ]);
+                if ($idTagihan === false || (int) $idTagihan < 1) {
+                    throw new RuntimeException('Gagal menyimpan tagihan listrik dan air.');
+                }
+                if ($this->update((int) $idBulanan, ['id_tagihan' => (int) $idTagihan]) === false) {
+                    throw new RuntimeException('Gagal menghubungkan rincian dengan tagihan.');
+                }
+
+                foreach ([$idListrik, (int) $air['id_biaya'], (int) $sampah['id_biaya']] as $idB) {
+                    $db->table('rincian_biaya')->insert(['id_tagih_bulanan' => (int) $idBulanan, 'id_biaya' => $idB]);
+                }
+
+                $hasil[] = [
+                    'id_tagihan'          => (int) $idTagihan,
+                    'id_pengguna'         => (int) $b['id_pengguna'],
+                    'nama'                => $b['nama_penghuni'],
+                    'kamar'               => $b['nomor_kamar'],
+                    'listrik'             => $listrik,
+                    'air'                 => $bagianAir,
+                    'sampah'              => $bagianSampah,
+                    'total'               => $total,
+                    'jumlah_tagihan'      => $total,
+                    'tanggal_jatuh_tempo' => $jatuhTempo,
+                ];
+            }
+
+            $db->transComplete();
+            if ($db->transStatus() === false) {
+                throw new RuntimeException('Transaksi pembuatan tagihan dibatalkan.');
+            }
+        } catch (Throwable $e) {
+            $db->transRollback();
+
+            if ($e instanceof DomainException) {
+                throw $e;
+            }
+            // Gagal karena lantai ini baru saja dibuat oleh permintaan lain: beri pesan yang jelas
+            $dobel = $db->table('biaya_bersama')->where('periode', $awalBulan)->where('cakupan', $cakupan)
+                ->where('jenis', 'listrik')->countAllResults();
+            if ($dobel > 0) {
+                throw new DomainException('Tagihan Lantai ' . $lantai . ' bulan ini sudah dibuat dan tidak bisa dibuat dua kali.');
+            }
+
+            throw $e instanceof RuntimeException ? $e : new RuntimeException($e->getMessage(), 0, $e);
+        }
+
+        return [
+            'lantai'          => $lantai,
+            'jumlah_penghuni' => $nLantai,
+            'listrik'         => $meter['listrik']['biaya'],
+            'air_total'       => $airTotal,
+            'sampah_total'    => $sampahTotal,
+            'jumlah_semua'    => $nAir,
+            'tagihan'         => $hasil,
+        ];
+    }
+
     /** Apakah sewa ini sudah punya rincian tagihan bulanan untuk periode tersebut. */
     public function sudahAda(int $idSewa, string $periode): bool
     {
         return $this->db->table('tagihan_bulanan')
             ->where('id_sewa', $idSewa)
-            ->where('periode', $periode)
+            ->where('periode', $periode . '-01')
             ->countAllResults() > 0;
     }
 

@@ -102,7 +102,7 @@ git push -u origin fitur/nama-kartu
 | `pembayaran.metode`                  | `qris`, `tunai`                                              |
 | `pembayaran.status_pembayaran`       | `menunggu`, `berhasil`, `kedaluwarsa`, `gagal`, `ditolak`    |
 | `piket.status_piket`                 | `terjadwal`, `menunggu_verifikasi`, `selesai`, `tidak_piket` |
-| `laporan_kerusakan.status_perbaikan` | `dilaporkan`, `diproses`, `selesai`                          |
+| `aduan.status_aduan`                  | `dilaporkan`, `diproses`, `selesai`                          |
 | `pengumuman.jenis`                   | `pengumuman`, `peraturan`                                    |
 
 Catatan: `notifikasi.jenis_notifikasi` bertipe VARCHAR(50), bukan ENUM.
@@ -192,7 +192,7 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
 
 **Notifikasi** dikirim lewat `model(NotifikasiModel::class)->kirim($idPengguna, 'pemesanan', 'Pesan')`, lalu lonceng di navbar menghitungnya otomatis.
 
-**Akun uji** (kata sandi `password123`): `pemilik`, `budi` (penghuni), `rina` (calon penghuni).
+**Akun uji** (kata sandi `password123`): `pemilik`, `budi` dan `sari` (penghuni), `rina` dan `Fiqa` (calon penghuni).
 
 ---
 

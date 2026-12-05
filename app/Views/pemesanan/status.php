@@ -61,7 +61,12 @@ $lencana = [
         </ul>
 
         <?php if ($status === 'rejected'): ?>
-            <div class="kotak-merah mt-2">Pemesanan ini ditolak. Kamu bisa memesan kamar lain yang masih kosong.</div>
+            <div class="kotak-merah mt-2">
+                <div>Pemesanan ini ditolak. Kamu bisa memesan kamar lain yang masih kosong.</div>
+                <?php if (!empty($p['alasan_penolakan'])): ?>
+                    <div class="mt-1"><strong>Alasan pemilik:</strong> <?= esc($p['alasan_penolakan']) ?></div>
+                <?php endif; ?>
+            </div>
         <?php endif; ?>
     </div>
 <?php endforeach; ?>

@@ -19,6 +19,7 @@ class KunjunganMenginapModel extends Model
     protected $allowedFields    = [
         'id_pengunjung',
         'id_sewa',
+        'id_tagih_bulanan',
         'tanggal_masuk',
         'tanggal_keluar',
     ];

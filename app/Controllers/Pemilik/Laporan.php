@@ -42,12 +42,15 @@ class Laporan extends BaseController
     {
         $hariIni = TagihanModel::hariIni();
         $laporan = model(LaporanPemilikModel::class);
+        $lantai  = TagihanModel::lantaiValid($this->request->getGet('lantai'));
 
         return view('pemilik/laporan/tunggakan', [
             'judul'     => 'Tunggakan',
             'hariIni'   => $hariIni,
-            'daftar'    => $laporan->tunggakan($hariIni),
-            'ringkasan' => $laporan->ringkasanTunggakan($hariIni),
+            'lantai'    => $lantai,
+            'perLantai' => $laporan->jumlahTunggakanPerLantai($hariIni),
+            'daftar'    => $laporan->tunggakan($hariIni, $lantai),
+            'ringkasan' => $laporan->ringkasanTunggakan($hariIni, $lantai),
         ]);
     }
 
