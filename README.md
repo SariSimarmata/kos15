@@ -100,7 +100,7 @@ git push -u origin fitur/nama-kartu
 | `tagihan.jenis_tagihan`              | `dp`, `pelunasan`, `listrik_air`, `denda_piket`, `menginap_pengunjung` |
 | `tagihan.status_tagihan`             | `belum_bayar`, `lunas`                                       |
 | `pembayaran.metode`                  | `qris`, `tunai`                                              |
-| `pembayaran.status_pembayaran`       | `menunggu`, `berhasil`, `kedaluwarsa`, `gagal`, `ditolak`    |
+| `pembayaran.status_pembayaran`       | `menunggu`, `berhasil`, `gagal`                              |
 | `piket.status_piket`                 | `terjadwal`, `menunggu_verifikasi`, `selesai`, `tidak_piket` |
 | `aduan.status_aduan`                  | `dilaporkan`, `diproses`, `selesai`                          |
 | `pengumuman.jenis`                   | `pengumuman`, `peraturan`                                    |
@@ -288,7 +288,7 @@ Callback yang gagal (signature salah, order tidak dikenal, nominal berbeda, JSON
 | `transaction_status` | `pembayaran.status_pembayaran` | `tagihan.status_tagihan` |
 | --- | --- | --- |
 | `settlement` / `capture` | `berhasil` | `lunas` |
-| `expire` | `kedaluwarsa` | tetap `belum_bayar` |
+| `expire` | `gagal` (tampil sebagai Kedaluwarsa) | tetap `belum_bayar` |
 | `cancel` / `deny` / `failure` | `gagal` | tetap `belum_bayar` |
 | `pending` | tidak berubah | tidak berubah |
 
@@ -444,3 +444,31 @@ Catatan:
 - Tabel `pembayaran` tidak punya kolom alasan penolakan, jadi alasan dikirim lewat notifikasi ke penghuni.
 - `tanggal_bayar` untuk tunai diisi waktu pengajuan, lalu diganti waktu konfirmasi saat berhasil. `order_id` berawalan `TUNAI-` dipakai sebagai nomor bukti.
 - Test case: `docs/05_test_case.csv` (5 skenario: ajukan, konfirmasi, tolak, ajukan ganda, bukti tampil). Akun uji dari `kos15.sql`: `pemilik`, `budi`, `sari` (kata sandi `password123`).
+
+## 14. WhatsApp Otomatis
+
+Halaman pemilik: `/pemilik/whatsapp`. Notifikasi yang jenisnya terdaftar di `app/Config/Whatsapp.php` otomatis diberi `status_wa = menunggu`, lalu dikirim oleh:
+
+```bash
+php spark wa:kirim
+```
+
+atau tombol **Kirim Antrean Sekarang**. Tidak ada tabel atau kolom baru.
+
+`.env`:
+
+```
+WHATSAPP_AKTIF=true
+WHATSAPP_GATEWAY=simulasi    # fonnte untuk mengirim sungguhan
+FONNTE_TOKEN=                # JANGAN di-commit
+```
+
+- Mode `simulasi` menandai pesan `terkirim` dengan keterangan `SIMULASI`, tanpa mengirim apa pun.
+- Nomor HP di data contoh adalah karangan. Sebelum memakai `fonnte`, ganti dengan nomor anggota kelompok.
+- Antrean lebih dari 3 hari dan pengingat untuk tagihan yang sudah lunas tidak dikirim.
+
+Jadwal otomatis tiap 5 menit di Windows (Command Prompt sebagai administrator):
+
+```bat
+schtasks /Create /SC MINUTE /MO 5 /TN "Kos15 WhatsApp" /TR "cmd /c cd /d C:\xampp\htdocs\kos15 && C:\xampp\php\php.exe spark wa:kirim"
+```

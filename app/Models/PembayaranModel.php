@@ -128,6 +128,18 @@ class PembayaranModel extends Model
     }
 
     /**
+     * Status untuk ditampilkan. Database hanya punya menunggu | berhasil | gagal, jadi
+     * "kedaluwarsa" = QRIS gagal yang batas waktunya sudah lewat.
+     */
+    public static function statusTampil(array $bayar, string $sekarangWib): string
+    {
+        $habis = ($bayar['metode'] ?? '') === 'qris' && ($bayar['status_pembayaran'] ?? '') === 'gagal'
+            && ! empty($bayar['waktu_kedaluwarsa']) && $bayar['waktu_kedaluwarsa'] <= $sekarangWib;
+
+        return $habis ? 'kedaluwarsa' : (string) $bayar['status_pembayaran'];
+    }
+
+    /**
      * Tandai QRIS yang sudah lewat waktu sebagai kedaluwarsa.
      * Hanya mengubah yang masih "menunggu", jadi aman jika callback datang bersamaan.
      *
@@ -145,24 +157,25 @@ class PembayaranModel extends Model
     }
 
     /**
-     * QRIS milik penghuni yang waktunya sudah habis tapi masih "menunggu" (halamannya tidak dibuka lagi)
-     * ditandai kedaluwarsa, supaya Tagihan dan Riwayat tidak menampilkan "Menunggu" yang sudah basi.
-     * Callback lunas yang datang belakangan tetap diproses PembayaranService.
+     * id QRIS milik penghuni yang waktunya sudah habis tapi masih "menunggu" (halamannya tidak dibuka lagi).
+     * Perubahan statusnya lewat PembayaranService::kedaluwarsakan() supaya notifikasinya ikut terkirim.
+     *
+     * @return list<int>
      */
-    public function kedaluwarsakanMilikPenghuni(int $idPengguna, string $sekarangWib): int
+    public function qrisBasiMilikPenghuni(int $idPengguna, string $sekarangWib): array
     {
-        $this->db->query(
-            'UPDATE pembayaran b
+        $baris = $this->db->query(
+            'SELECT b.id_pembayaran
+               FROM pembayaran b
                JOIN tagihan t   ON t.id_tagihan = b.id_tagihan
                JOIN sewa s      ON s.id_sewa = t.id_sewa
                JOIN pemesanan p ON p.id_pemesanan = s.id_pemesanan
-                SET b.status_pembayaran = \'kedaluwarsa\'
               WHERE p.id_pengguna = ? AND b.metode = \'qris\'
                 AND b.status_pembayaran = \'menunggu\' AND b.waktu_kedaluwarsa <= ?',
             [$idPengguna, $sekarangWib]
-        );
+        )->getResultArray();
 
-        return $this->db->affectedRows();
+        return array_map('intval', array_column($baris, 'id_pembayaran'));
     }
 
     /**
@@ -180,8 +193,14 @@ class PembayaranModel extends Model
             ->join('kamar', 'kamar.id_kamar = pemesanan.id_kamar')
             ->where('pemesanan.id_pengguna', $idPengguna);
 
-        if (in_array($status, ['berhasil', 'menunggu', 'kedaluwarsa', 'gagal'], true)) {
+        if (in_array($status, ['berhasil', 'menunggu'], true)) {
             $b->where('pembayaran.status_pembayaran', $status);
+        } elseif ($status === 'kedaluwarsa' || $status === 'gagal') {
+            // Pisahkan "kedaluwarsa" dari "gagal" dengan aturan yang sama seperti statusTampil()
+            $sekarang = $this->db->escape(NotifikasiModel::sekarangWib());
+            $habis    = "(pembayaran.metode = 'qris' AND pembayaran.waktu_kedaluwarsa IS NOT NULL AND pembayaran.waktu_kedaluwarsa <= {$sekarang})";
+            $b->where('pembayaran.status_pembayaran', 'gagal')
+                ->where($status === 'kedaluwarsa' ? $habis : 'NOT ' . $habis, null, false);
         }
 
         $cari = trim((string) $cari);

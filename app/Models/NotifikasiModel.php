@@ -26,6 +26,9 @@ class NotifikasiModel extends Model
         'pesan',
         'waktu_kirim',
         'status_baca',
+        'status_wa',
+        'waktu_kirim_wa',
+        'keterangan_wa',
     ];
 
     // Tabel tidak memiliki kolom created_at / updated_at
@@ -96,6 +99,8 @@ class NotifikasiModel extends Model
             // appTimezone = UTC, jadi waktu dibuat eksplisit dalam WIB supaya lonceng menampilkan jam yang benar
             'waktu_kirim'      => $waktuKirim ?? self::sekarangWib(),
             'status_baca'      => 0,
+            // NULL = tidak dikirim lewat WhatsApp. Pengirimannya oleh WhatsappService.
+            'status_wa'        => $this->statusWaAwal($idPengguna, $jenis),
         ]);
 
         return (int) $this->getInsertID();
@@ -104,6 +109,18 @@ class NotifikasiModel extends Model
     // ------------------------------------------------------------------
     //  Kartu notifikasi & pengingat harian
     // ------------------------------------------------------------------
+
+    /** 'menunggu' jika notifikasi ini termasuk yang dikirim lewat WhatsApp (Config\Whatsapp). */
+    public function statusWaAwal(int $idPengguna, string $jenis): ?string
+    {
+        if (! filter_var(env('WHATSAPP_AKTIF', true), FILTER_VALIDATE_BOOLEAN)) {
+            return null;
+        }
+
+        $peran = (string) (model(PenggunaModel::class)->find($idPengguna)['role'] ?? '');
+
+        return config('Whatsapp')->perlu($peran, $jenis) ? 'menunggu' : null;
+    }
 
     /** Waktu sekarang dalam WIB, format kolom DATETIME. */
     public static function sekarangWib(): string

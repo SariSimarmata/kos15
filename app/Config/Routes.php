@@ -58,6 +58,11 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
     $routes->get('info-kos', 'Pemilik\InfoKos::index');
     $routes->post('info-kos/simpan', 'Pemilik\InfoKos::simpan');
 
+    // WhatsApp otomatis: antrean, kirim sekarang, kirim ulang
+    $routes->get('whatsapp', 'Pemilik\Whatsapp::index');
+    $routes->post('whatsapp/kirim', 'Pemilik\Whatsapp::kirim');
+    $routes->post('whatsapp/(:num)/ulang', 'Pemilik\Whatsapp::ulang/$1');
+
     // Kelola pengumuman dan peraturan
     $routes->get('pengumuman', 'Pemilik\Pengumuman::index');
     $routes->get('pengumuman/tambah', 'Pemilik\Pengumuman::tambah');
@@ -110,6 +115,7 @@ $routes->get('katalog/survei/(:num)', 'Survei::konfirmasi/$1');
 
 
 // Callback gateway pembayaran (tanpa login, dijaga signature)
+$routes->post('pembayaran/callback', 'PaymentCallback::index'); // Midtrans
 $routes->post('pembayaran/callback-duitku', 'DuitkuCallback::index');
 
 // Fitur calon penghuni yang wajib login (pesan kamar, pantau pengajuan)
