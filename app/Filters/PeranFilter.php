@@ -16,11 +16,14 @@ use CodeIgniter\HTTP\ResponseInterface;
  *   'filter' => 'peran:pemilik'                  hanya pemilik
  *   'filter' => 'peran:penghuni,calon_penghuni'  salah satu dari dua peran
  *
- * Belum login  -> diarahkan ke halaman login
+ * Belum login  -> diarahkan ke halaman login (tamu yang memesan kamar: ke halaman daftar)
  * Peran salah  -> halaman 403 (akses ditolak)
  */
 class PeranFilter implements FilterInterface
 {
+    /** Awal alamat form pemesanan: /pemesanan/baru dan /pemesanan/baru/{id_kamar}. */
+    private const PESAN_KAMAR = 'pemesanan/baru';
+
     public function before(RequestInterface $request, $arguments = null)
     {
         $session = session();
@@ -28,6 +31,13 @@ class PeranFilter implements FilterInterface
         if (! $session->get('logged_in')) {
             // Simpan alamat tujuan agar setelah login bisa kembali ke sana
             $session->set('redirect_url', current_url());
+
+            // Kartu 3: tamu yang menekan "Pesan Kamar" daftar dulu, baru masuk. Setelah daftar
+            // dan masuk, AuthController membawa mereka kembali ke kamar lewat redirect_url.
+            if (str_starts_with(uri_string(), self::PESAN_KAMAR)) {
+                return redirect()->to(site_url('daftar'))
+                    ->with('gagal', 'Daftar dulu untuk memesan kamar. Sudah punya akun? Silakan masuk.');
+            }
 
             return redirect()->to(site_url('login'))
                 ->with('gagal', 'Silakan masuk terlebih dahulu.');

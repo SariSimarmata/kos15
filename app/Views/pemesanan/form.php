@@ -1,7 +1,10 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-<?php $errors = (array) session('errors'); ?>
+<?php
+helper('tanggal');
+$errors = (array) session('errors');
+?>
 
 <nav class="remah">
     <a href="<?= site_url('katalog') ?>">Katalog</a><span class="pemisah">/</span>Pesan Kamar
@@ -17,7 +20,7 @@
     <div class="banner-info">Saat ini belum ada kamar kosong. Silakan cek katalog lagi nanti.</div>
 <?php else: ?>
     <div class="card p-4" style="max-width: 560px;">
-        <form action="<?= site_url('pemesanan') ?>" method="post" novalidate>
+        <form id="form_pesan" action="<?= site_url('pemesanan') ?>" method="post" novalidate>
             <?= csrf_field() ?>
 
             <div class="mb-3">
@@ -40,9 +43,8 @@
                 <input type="date" id="tanggal_mulai_sewa" name="tanggal_mulai_sewa"
                     class="form-control <?= isset($errors['tanggal_mulai_sewa']) ? 'is-invalid' : '' ?>"
                     min="<?= esc($tanggalMinimal) ?>" value="<?= esc(old('tanggal_mulai_sewa')) ?>">
-                <?php if (isset($errors['tanggal_mulai_sewa'])): ?>
-                    <div class="invalid-feedback d-block"><?= esc($errors['tanggal_mulai_sewa']) ?></div>
-                <?php endif; ?>
+                <div id="galat_tanggal" class="invalid-feedback d-block"><?= esc($errors['tanggal_mulai_sewa'] ?? '') ?></div>
+                <div class="teks-kecil mt-1">Paling cepat <?= esc(tanggal_indonesia($tanggalMinimal)) ?> (<?= (int) $minHari ?> hari dari hari ini).</div>
             </div>
 
             <p class="teks-kecil mb-4">Sewa berlaku satu tahun sejak tanggal mulai. Pemesanan baru berlaku setelah disetujui pemilik.</p>
@@ -51,4 +53,30 @@
         </form>
     </div>
 <?php endif; ?>
+<?= $this->endSection() ?>
+
+<?= $this->section('script') ?>
+<script>
+    // Cek di form sebelum dikirim. Server tetap mengecek ulang (Pemesanan::simpan).
+    (function () {
+        var form = document.getElementById('form_pesan');
+        if (!form) { return; }
+        var input = document.getElementById('tanggal_mulai_sewa');
+        var galat = document.getElementById('galat_tanggal');
+        var palingCepat = <?= json_encode($tanggalMinimal) ?>;
+        var pesan = <?= json_encode($pesanTanggal) ?>;
+
+        function cek() {
+            var salah = input.value !== '' && input.value < palingCepat;
+            galat.textContent = salah ? pesan : '';
+            input.classList.toggle('is-invalid', salah);
+            return !salah;
+        }
+
+        input.addEventListener('change', cek);
+        form.addEventListener('submit', function (e) {
+            if (!cek()) { e.preventDefault(); input.focus(); }
+        });
+    })();
+</script>
 <?= $this->endSection() ?>
