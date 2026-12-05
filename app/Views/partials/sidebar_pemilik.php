@@ -30,7 +30,7 @@ $grupMenu = [
         'pemilik/kamar'            => ['Katalog Kamar', 'bi-grid'],
         'pemilik/info-kos'         => ['Info Kos dan Tarif', 'bi-info-circle'],
         'pemilik/pengumuman'       => ['Pengumuman', 'bi-megaphone'],
-        'pemilik/kerusakan'        => ['Status Kerusakan', 'bi-wrench'],
+        'pemilik/kerusakan'        => ['Aduan', 'bi-chat-left-text'],
     ],
 ];
 
