@@ -32,11 +32,11 @@ class WhatsappService
     /**
      * Kirim pesan berstatus menunggu, paling lama dulu.
      *
-     * @return array{siap: bool, terkirim: int, gagal: int}
+     * @return array{siap: bool, terkirim: int, gagal: int, ditunda: int}
      */
     public function prosesAntrean(?int $batas = null): array
     {
-        $hasil = ['siap' => $this->gateway->siap(), 'terkirim' => 0, 'gagal' => 0];
+        $hasil = ['siap' => $this->gateway->siap(), 'terkirim' => 0, 'gagal' => 0, 'ditunda' => 0];
 
         // Token belum diisi: biarkan tetap menunggu, jangan ditandai gagal
         if (! $hasil['siap']) {
@@ -86,6 +86,21 @@ class WhatsappService
                 ? ['ok' => false, 'keterangan' => $alasan]
                 : $this->gateway->kirim($nomor, self::susunPesan((string) $n['nama'], (string) $n['pesan']));
 
+            // Perangkat Fonnte sedang putus: pesan belum terkirim dan tidak ditandai gagal. Tetap menunggu dan
+            // dicoba lagi otomatis (setelah jeda kunci), sampai tersambung lagi atau umurnya lewat batas hari.
+            // Sisa antrean tidak disentuh, karena semuanya pasti ditolak juga.
+            if (! $kirim['ok'] && ($kirim['sementara'] ?? false)) {
+                $awalan = str_starts_with((string) $n['keterangan_wa'], self::ULANG_MANUAL) ? self::ULANG_MANUAL . ' ' : '';
+                $db->table('notifikasi')->where('id_notifikasi', $id)->update([
+                    'status_wa'      => 'menunggu',
+                    'waktu_kirim_wa' => $this->sekarang()->format('Y-m-d H:i:s'),
+                    'keterangan_wa'  => $awalan . 'Ditunda, dicoba lagi otomatis: ' . $kirim['keterangan'],
+                ]);
+                $hasil['ditunda']++;
+
+                break;
+            }
+
             $db->table('notifikasi')->where('id_notifikasi', $id)->update([
                 'status_wa'      => $kirim['ok'] ? 'terkirim' : 'gagal',
                 'waktu_kirim_wa' => $this->sekarang()->format('Y-m-d H:i:s'),
@@ -118,7 +133,7 @@ class WhatsappService
         }
 
         $batas = $sekarang->modify('-' . $maksUmurHari . ' days')->format('Y-m-d H:i:s');
-        if (($n['keterangan_wa'] ?? null) !== self::ULANG_MANUAL && (string) $n['waktu_kirim'] < $batas) {
+        if (! str_starts_with((string) ($n['keterangan_wa'] ?? ''), self::ULANG_MANUAL) && (string) $n['waktu_kirim'] < $batas) {
             return 'Tidak dikirim: antrean sudah lebih dari ' . $maksUmurHari . ' hari.';
         }
 

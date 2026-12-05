@@ -43,11 +43,15 @@ class WhatsappGateway
         return preg_match('/^628[0-9]{7,12}$/', $angka) === 1 ? $angka : null;
     }
 
-    /** @return array{ok: bool, keterangan: string} */
+    /**
+     * 'sementara' = ditolak karena perangkat Fonnte sedang putus. Pesan pasti belum terkirim, jadi aman dicoba lagi otomatis.
+     *
+     * @return array{ok: bool, keterangan: string, sementara: bool}
+     */
     public function kirim(string $nomor, string $pesan): array
     {
         if (self::nama() === 'simulasi') {
-            return ['ok' => true, 'keterangan' => self::AWALAN_SIMULASI . ': pesan tidak benar-benar dikirim.'];
+            return ['ok' => true, 'keterangan' => self::AWALAN_SIMULASI . ': pesan tidak benar-benar dikirim.', 'sementara' => false];
         }
 
         try {
@@ -64,7 +68,7 @@ class WhatsappGateway
         } catch (Throwable $e) {
             log_message('error', 'WhatsApp: gagal menghubungi Fonnte: ' . $e->getMessage());
 
-            return ['ok' => false, 'keterangan' => 'Layanan WhatsApp tidak menjawab. Cek HP penerima sebelum kirim ulang.'];
+            return ['ok' => false, 'keterangan' => 'Layanan WhatsApp tidak menjawab. Cek HP penerima sebelum kirim ulang.', 'sementara' => false];
         }
 
         return self::bacaJawaban((string) $respon->getBody(), $respon->getStatusCode());
@@ -74,20 +78,27 @@ class WhatsappGateway
      * Jawaban Fonnte: {"status": true, ...} atau {"status": false, "reason": "..."}.
      * Sebagian jawaban gagal memakai "Status" (S besar), jadi nama kunci disamakan dulu.
      *
-     * @return array{ok: bool, keterangan: string}
+     * @return array{ok: bool, keterangan: string, sementara: bool}
      */
     public static function bacaJawaban(string $badan, int $kodeHttp): array
     {
         $data = json_decode($badan, true);
         if (! is_array($data)) {
-            return ['ok' => false, 'keterangan' => 'Jawaban layanan WhatsApp tidak terbaca (HTTP ' . $kodeHttp . ').'];
+            return ['ok' => false, 'keterangan' => 'Jawaban layanan WhatsApp tidak terbaca (HTTP ' . $kodeHttp . ').', 'sementara' => false];
         }
         $data = array_change_key_case($data, CASE_LOWER);
 
         if (($data['status'] ?? false) === true) {
-            return ['ok' => true, 'keterangan' => 'Diterima Fonnte.'];
+            return ['ok' => true, 'keterangan' => 'Diterima Fonnte.', 'sementara' => false];
         }
 
-        return ['ok' => false, 'keterangan' => 'Ditolak Fonnte: ' . (string) ($data['reason'] ?? 'tanpa alasan')];
+        $alasan = (string) ($data['reason'] ?? 'tanpa alasan');
+
+        return [
+            'ok'         => false,
+            'keterangan' => 'Ditolak Fonnte: ' . $alasan,
+            // Mis. "request invalid on disconnected device": WhatsApp di akun Fonnte sedang putus
+            'sementara'  => preg_match('/disconnect/i', $alasan) === 1,
+        ];
     }
 }

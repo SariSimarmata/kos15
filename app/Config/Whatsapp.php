@@ -28,8 +28,11 @@ class Whatsapp extends BaseConfig
             'pemesanan'    => 'Keputusan pemilik atas pemesanan',
             'perpanjangan' => 'Perpanjangan dan masa sewa',
         ],
+        // Calon penghuni juga ditagih DP dan pelunasan sewa, jadi pengingat H-n dan hasil pembayarannya ikut dikirim
         'calon_penghuni' => [
-            'pemesanan' => 'Keputusan pemilik atas pemesanan',
+            'pemesanan'  => 'Keputusan pemilik atas pemesanan',
+            'tagihan'    => 'Tagihan DP/pelunasan dan pengingat jatuh tempo',
+            'pembayaran' => 'Pembayaran berhasil, gagal, atau ditolak',
         ],
         'pemilik' => [
             'pemesanan'    => 'Pemesanan kamar baru',

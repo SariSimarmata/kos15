@@ -453,7 +453,25 @@ Halaman pemilik: `/pemilik/whatsapp`. Notifikasi yang jenisnya terdaftar di `app
 php spark wa:kirim
 ```
 
-atau tombol **Kirim Antrean Sekarang**. Tidak ada tabel atau kolom baru.
+atau tombol **Kirim Antrean Sekarang**.
+
+### Penjadwal otomatis (cara termudah)
+
+Aplikasi tidak bisa menjalankan dirinya sendiri, jadi ada satu perintah yang harus dibiarkan menyala:
+
+1. Jalankan **sekali** `sql/jam_jadwal_pengingat.sql` di phpMyAdmin (menambah kolom `info_kos.jam_pengingat`).
+2. Atur **Jam kirim pengingat** di halaman Info Kos (bawaan 08:00 WIB). Hari pengingat (7,3,1) di kolom sebelahnya.
+3. Klik dua kali `jalankan_wa.bat` (atau `php spark wa:jalan`) dan **biarkan jendelanya terbuka** di samping `php spark serve`.
+
+Tiap menit penjadwal membuat pengingat H-n pada atau sesudah jam yang diatur (sekali per hari; bila komputer baru menyala
+sesudah jam itu, pengingat hari ini tetap dibuat), lalu mengirim antrean WhatsApp. Halaman `/pemilik/whatsapp` menunjukkan
+penjadwal sedang aktif atau tidak.
+
+Bila perangkat Fonnte sedang putus ("disconnected device"), pesan **tidak ditandai gagal**. Statusnya tetap `menunggu` dan dicoba lagi
+tiap 5 menit sampai tersambung (maksimal 3 hari). Cek status **Connected** di dashboard Fonnte.
+
+Alternatif tanpa jendela terbuka: jadwalkan `php spark wa:jalan --sekali` tiap 1 menit di Task Scheduler (perintah `schtasks` di bawah
+tetap berlaku, tetapi dua tugas terpisah itu tidak lagi diperlukan).
 
 `.env`:
 

@@ -36,7 +36,7 @@ class KirimWhatsapp extends BaseCommand
             return EXIT_ERROR;
         }
 
-        CLI::write('Layanan: ' . WhatsappGateway::nama() . '. Terkirim: ' . $hasil['terkirim'] . ', gagal: ' . $hasil['gagal'] . '.');
+        CLI::write('Layanan: ' . WhatsappGateway::nama() . '. Terkirim: ' . $hasil['terkirim'] . ', gagal: ' . $hasil['gagal'] . ', ditunda: ' . $hasil['ditunda'] . '.');
 
         return EXIT_SUCCESS;
     }

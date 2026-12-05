@@ -45,6 +45,23 @@ $waktu = static fn (?string $w): string => $w === null || $w === ''
     <div class="kotak-merah mb-3">FONNTE_TOKEN di file .env belum diisi. Pesan tetap menunggu sampai token diisi.</div>
 <?php endif; ?>
 
+<?php if ($gateway !== 'simulasi'): ?>
+    <?php if ($jadwal['aktif']): ?>
+        <div class="banner-info mb-3">
+            <strong>Penjadwal aktif.</strong> Pengingat tagihan dikirim otomatis tiap hari pukul <?= esc($jadwal['jam']) ?> WIB
+            (jam diatur di Info Kos), dan antrean dikirim tiap menit.
+            <?php if ($jadwal['hari_pengingat'] !== null): ?>Pengingat terakhir dibuat: <?= esc(tanggal_indonesia($jadwal['hari_pengingat'])) ?>.<?php endif; ?>
+        </div>
+    <?php else: ?>
+        <div class="kotak-merah mb-3">
+            <strong>Penjadwal belum berjalan.</strong> Selama ini mati, tidak ada pengingat yang dibuat dan pesan hanya terkirim bila tombol
+            "Kirim Antrean Sekarang" ditekan. Klik dua kali <code>jalankan_wa.bat</code> (atau jalankan <code>php spark wa:jalan</code>)
+            dan biarkan jendelanya terbuka.
+            <?php if ($jadwal['terakhir'] !== null): ?>Terakhir aktif: <?= esc($waktu($jadwal['terakhir'])) ?>.<?php endif; ?>
+        </div>
+    <?php endif; ?>
+<?php endif; ?>
+
 <div class="row g-3 mb-4">
     <?php foreach ($kartu as $kunci => [$label, $ikon]): ?>
         <div class="col-sm-4">

@@ -3,6 +3,7 @@
 namespace App\Controllers\Pemilik;
 
 use App\Controllers\BaseController;
+use App\Libraries\PenjadwalWhatsapp;
 use App\Libraries\WhatsappGateway;
 use App\Libraries\WhatsappService;
 use App\Models\NotifikasiModel;
@@ -47,6 +48,7 @@ class Whatsapp extends BaseController
             'siap'    => (new WhatsappGateway())->siap(),
             'aktif'   => filter_var(env('WHATSAPP_AKTIF', true), FILTER_VALIDATE_BOOLEAN),
             'aturan'  => config('Whatsapp')->kirim,
+            'jadwal'  => (new PenjadwalWhatsapp())->status(),
         ]);
     }
 
@@ -66,7 +68,8 @@ class Whatsapp extends BaseController
         }
 
         return redirect()->to('pemilik/whatsapp')
-            ->with('sukses', 'Antrean diproses: ' . $hasil['terkirim'] . ' terkirim, ' . $hasil['gagal'] . ' gagal.');
+            ->with($hasil['ditunda'] > 0 ? 'gagal' : 'sukses', 'Antrean diproses: ' . $hasil['terkirim'] . ' terkirim, ' . $hasil['gagal'] . ' gagal'
+                . ($hasil['ditunda'] > 0 ? ', ' . $hasil['ditunda'] . ' ditunda karena WhatsApp di Fonnte sedang putus (cek status Connected di dashboard Fonnte, akan dicoba lagi otomatis)' : '') . '.');
     }
 
     /** POST pemilik/whatsapp/{id}/ulang */
