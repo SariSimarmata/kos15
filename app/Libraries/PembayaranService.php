@@ -297,6 +297,27 @@ class PembayaranService
             if ($detail === null) {
                 throw new RuntimeException('Data pembayaran ' . $idPembayaran . ' tidak lengkap.');
             }
+            
+            // Cek loophole pembatalan sewa (Jika tagihan dp/pelunasan dan waktu sudah lewat, batalkan sewa)
+            $waktuSekarang = NotifikasiModel::sekarangWib();
+            if (in_array($detail['jenis_tagihan'], ['dp', 'pelunasan'], true) && $waktuSekarang > $detail['tanggal_jatuh_tempo']) {
+                $idSewa = (int) $db->table('tagihan')->select('id_sewa')->where('id_tagihan', $detail['id_tagihan'])->get()->getRow('id_sewa');
+                
+                // Batalkan tagihan
+                $db->table('tagihan')->where('id_sewa', $idSewa)->whereIn('jenis_tagihan', ['dp', 'pelunasan'])->where('status_tagihan', 'belum_bayar')->update(['status_tagihan' => 'batal']);
+                // Batalkan sewa
+                $db->table('sewa')->where('id_sewa', $idSewa)->where('status_sewa', 'menunggu_pembayaran')->update(['status_sewa' => 'batal']);
+                
+                // Kosongkan kamar
+                $sewa = $db->table('sewa s')->select('p.id_kamar')->join('pemesanan p', 'p.id_pemesanan = s.id_pemesanan')->where('s.id_sewa', $idSewa)->get()->getRow();
+                if ($sewa) {
+                    $masihAktif = (int) $db->table('sewa s')->join('pemesanan p', 'p.id_pemesanan = s.id_pemesanan')
+                                          ->where('p.id_kamar', $sewa->id_kamar)->where('s.status_sewa', 'aktif')->countAllResults();
+                    if ($masihAktif === 0) {
+                        $db->table('kamar')->where('id_kamar', $sewa->id_kamar)->update(['status_kamar' => 'kosong']);
+                    }
+                }
+            }
 
             $alasan = trim((string) $alasan);
             $jenis  = TagihanModel::LABEL_JENIS[$detail['jenis_tagihan']] ?? $detail['jenis_tagihan'];

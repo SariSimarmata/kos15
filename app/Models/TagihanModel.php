@@ -86,6 +86,22 @@ class TagihanModel extends Model
     // ------------------------------------------------------------------
 
     /** Hari ini menurut waktu Indonesia barat (server memakai UTC), format Y-m-d. */
+    
+    /** Cek apakah opsi DP 50% masih boleh dipilih (minimal H-5 sebelum tanggal mulai sewa). */
+    public static function bolehDp(string $tanggalMulai, ?string $waktuSekarang = null): bool
+    {
+        $dtSekarang = new DateTimeImmutable($waktuSekarang ?? self::waktuSekarang(), new DateTimeZone(self::ZONA_WAKTU));
+        $dtMulai    = new DateTimeImmutable($tanggalMulai . ' 00:00:00', new DateTimeZone(self::ZONA_WAKTU));
+        $selisihHari = $dtSekarang->setTime(0, 0, 0)->diff($dtMulai)->days;
+
+        return ($dtMulai > $dtSekarang) && ($selisihHari > 4);
+    }
+
+    public static function waktuSekarang(): string
+    {
+        return (new DateTimeImmutable('now', new DateTimeZone(self::ZONA_WAKTU)))->format('Y-m-d H:i:s');
+    }
+
     public static function hariIni(): string
     {
         return (new DateTimeImmutable('now', new DateTimeZone(self::ZONA_WAKTU)))->format('Y-m-d');
@@ -112,40 +128,53 @@ class TagihanModel extends Model
      *
      * @return list<array{jenis_tagihan: string, jumlah_tagihan: int, tanggal_jatuh_tempo: string}>
      */
-    public static function rencanaTagihanSewa(int $hargaSewa, string $skema, string $tanggalMulai, string $hariIni): array
+    public static function rencanaTagihanSewa(int $hargaSewa, string $skema, string $tanggalMulai, string $waktuDisetujui): array
     {
         if ($hargaSewa <= 0) {
             throw new InvalidArgumentException('Harga sewa harus lebih dari nol.');
         }
-        if (! array_key_exists($skema, self::SKEMA)) {
-            throw new InvalidArgumentException('Skema pembayaran tidak dikenal: ' . $skema);
+
+        $dtDisetujui = new DateTimeImmutable($waktuDisetujui, new DateTimeZone(self::ZONA_WAKTU));
+        $dtMulai     = new DateTimeImmutable($tanggalMulai . ' 00:00:00', new DateTimeZone(self::ZONA_WAKTU));
+        
+        // Hitung jarak hari untuk aturan H-4
+        $selisihHari = $dtDisetujui->setTime(0, 0, 0)->diff($dtMulai)->days;
+        $isMepet     = ($dtMulai > $dtDisetujui) && ($selisihHari <= 4);
+        
+        // Paksa jadi lunas 100% jika disetujui pada H-4 atau lebih dekat
+        if ($isMepet) {
+            $skema = 'lunas';
         }
 
-        $batas      = (new DateTimeImmutable($tanggalMulai))->modify('-1 day')->format('Y-m-d');
-        $awal       = (new DateTimeImmutable($hariIni))->modify('+' . self::HARI_JATUH_TEMPO_DP . ' days')->format('Y-m-d');
-        $tempoAwal  = max(min($awal, $batas), $hariIni);
-        $tempoAkhir = max($batas, $hariIni);
+        // DP atau Bayar Penuh sama-sama diberi batas 24 jam dari waktu disetujui
+        $dpBatas    = $dtDisetujui->modify('+24 hours');
+        $hMin1Batas = $dtMulai->modify('-1 day')->setTime(23, 59, 59);
 
         if ($skema === 'lunas') {
+            // Pelunasan 100%: 24 jam setelah disetujui, TIDAK MELEWATI H-1 pukul 23:59:59
+            $jatuhTempoLunas = $dpBatas > $hMin1Batas ? $hMin1Batas : $dpBatas;
             return [[
                 'jenis_tagihan'       => 'pelunasan',
                 'jumlah_tagihan'      => $hargaSewa,
-                'tanggal_jatuh_tempo' => $tempoAwal,
+                'tanggal_jatuh_tempo' => $jatuhTempoLunas->format('Y-m-d H:i:s'),
             ]];
         }
 
         $dp = intdiv($hargaSewa * self::PERSEN_DP, 100);
+        
+        // Pelunasan (Jika pakai DP): H-3 pukul 23.59
+        $pelunasanDpBatas = $dtMulai->modify('-3 days')->setTime(23, 59, 59);
 
         return [
             [
                 'jenis_tagihan'       => 'dp',
                 'jumlah_tagihan'      => $dp,
-                'tanggal_jatuh_tempo' => $tempoAwal,
+                'tanggal_jatuh_tempo' => $dpBatas->format('Y-m-d H:i:s'),
             ],
             [
                 'jenis_tagihan'       => 'pelunasan',
                 'jumlah_tagihan'      => $hargaSewa - $dp,
-                'tanggal_jatuh_tempo' => $tempoAkhir,
+                'tanggal_jatuh_tempo' => $pelunasanDpBatas->format('Y-m-d H:i:s'),
             ],
         ];
     }
@@ -156,14 +185,14 @@ class TagihanModel extends Model
      *
      * @return array{0: string, 1: string} [kelas lencana, label]
      */
-    public static function statusTampil(array $tagihan, string $hariIni): array
+    public static function statusTampil(array $tagihan, string $waktuAwal): array
     {
         if ($tagihan['status_tagihan'] === 'lunas') {
             return ['lencana-hijau', 'Lunas'];
         }
 
-        if ($tagihan['tanggal_jatuh_tempo'] < $hariIni) {
-            $hari = (new DateTimeImmutable($tagihan['tanggal_jatuh_tempo']))->diff(new DateTimeImmutable($hariIni))->days;
+        if ($tagihan['tanggal_jatuh_tempo'] < $waktuAwal) {
+            $hari = (new DateTimeImmutable($tagihan['tanggal_jatuh_tempo']))->diff(new DateTimeImmutable($waktuAwal))->days;
 
             return ['lencana-merah', 'Lewat jatuh tempo ' . $hari . ' hari'];
         }
@@ -193,7 +222,7 @@ class TagihanModel extends Model
     }
 
     /** Rencana tagihan untuk satu sewa dan skema (tanpa menyimpan), dipakai untuk pratinjau di halaman. */
-    public function rencanaUntukSewa(int $idSewa, string $skema, ?string $hariIni = null): array
+    public function rencanaUntukSewa(int $idSewa, string $skema, ?string $waktuAwal = null): array
     {
         $sewa = $this->dataSewaUntukTagihan($idSewa);
         if ($sewa === null) {
@@ -204,7 +233,7 @@ class TagihanModel extends Model
             self::keRupiahBulat($sewa['harga_sewa_tahunan']),
             $skema,
             $sewa['tanggal_mulai'],
-            $hariIni ?? self::hariIni()
+            $waktuAwal ?? self::hariIni()
         );
     }
 
@@ -220,9 +249,9 @@ class TagihanModel extends Model
      * @throws DomainException   aturan bisnis dilanggar (sewa tidak ada, bukan menunggu pembayaran, tagihan sudah ada)
      * @throws RuntimeException  penyimpanan ke database gagal
      */
-    public function buatTagihanSewa(int $idSewa, string $skema, ?string $hariIni = null): array
+    public function buatTagihanSewa(int $idSewa, string $skema, ?string $waktuAwal = null): array
     {
-        $hariIni ??= self::hariIni();
+        $waktuAwal ??= self::waktuSekarang();
 
         $db = $this->db;
         $db->transStart();
@@ -251,7 +280,7 @@ class TagihanModel extends Model
                 self::keRupiahBulat($sewa['harga_sewa_tahunan']),
                 $skema,
                 $sewa['tanggal_mulai'],
-                $hariIni
+                $waktuAwal
             );
 
             $hasil = [];
@@ -261,6 +290,13 @@ class TagihanModel extends Model
                     throw new RuntimeException('Gagal menyimpan tagihan ' . $baris['jenis_tagihan']);
                 }
                 $hasil[] = ['id_tagihan' => (int) $id] + $baris;
+            }
+
+            // Sinkronkan kolom pakai_dp pada pemesanan asal (1 jika pilih DP & tidak mepet H-4, 0 jika lunas)
+            $pakaiDpFinal = (count($hasil) === 2) ? 1 : 0;
+            $idPemesananAsal = (int) ($db->table('sewa')->select('id_pemesanan')->where('id_sewa', $idSewa)->get()->getRow('id_pemesanan') ?? 0);
+            if ($idPemesananAsal > 0) {
+                $db->table('pemesanan')->where('id_pemesanan', $idPemesananAsal)->update(['pakai_dp' => $pakaiDpFinal]);
             }
 
             $db->transComplete();
@@ -323,7 +359,7 @@ class TagihanModel extends Model
      * Seluruh tagihan untuk halaman pemilik, dengan nama penghuni dan nomor kamar.
      * $filter: semua | belum_lunas | lewat_jatuh_tempo (nilai lain dianggap semua).
      */
-    public function daftarPemilik(string $filter, string $hariIni, string $lantai = 'semua'): array
+    public function daftarPemilik(string $filter, string $waktuAwal, string $lantai = 'semua'): array
     {
         $builder = $this->db->table('tagihan t')
             ->select('t.*, p.nama AS nama_penghuni, p.username, k.nomor_kamar')
@@ -336,7 +372,7 @@ class TagihanModel extends Model
             $builder->where('t.status_tagihan', 'belum_bayar');
         } elseif ($filter === 'lewat_jatuh_tempo') {
             $builder->where('t.status_tagihan', 'belum_bayar')
-                ->where('t.tanggal_jatuh_tempo <', $hariIni);
+                ->where('t.tanggal_jatuh_tempo <', $waktuAwal);
         }
 
         if ($lantai === '1' || $lantai === '2') {
@@ -357,7 +393,7 @@ class TagihanModel extends Model
      *
      * @return array{semua: int, 1: int, 2: int}
      */
-    public function jumlahPerLantai(string $filter, string $hariIni): array
+    public function jumlahPerLantai(string $filter, string $waktuAwal): array
     {
         $builder = $this->db->table('tagihan t')
             ->select('k.lantai, COUNT(*) AS n')
@@ -370,7 +406,7 @@ class TagihanModel extends Model
             $builder->where('t.status_tagihan', 'belum_bayar');
         } elseif ($filter === 'lewat_jatuh_tempo') {
             $builder->where('t.status_tagihan', 'belum_bayar')
-                ->where('t.tanggal_jatuh_tempo <', $hariIni);
+                ->where('t.tanggal_jatuh_tempo <', $waktuAwal);
         }
 
         $hasil = ['semua' => 0, 1 => 0, 2 => 0];
@@ -388,9 +424,9 @@ class TagihanModel extends Model
      *
      * @return array{semua: array{jumlah: int, total: int}, belum_lunas: array{jumlah: int, total: int}, lewat_jatuh_tempo: array{jumlah: int, total: int}}
      */
-    public function ringkasan(string $hariIni, ?int $idPengguna = null): array
+    public function ringkasan(string $waktuAwal, ?int $idPengguna = null): array
     {
-        $h = $this->db->escape($hariIni);
+        $h = $this->db->escape($waktuAwal);
 
         $builder = $this->db->table('tagihan t')
             ->select('COUNT(*) AS semua_jumlah, COALESCE(SUM(t.jumlah_tagihan), 0) AS semua_total, '

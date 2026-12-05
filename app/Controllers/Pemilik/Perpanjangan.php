@@ -24,10 +24,15 @@ class Perpanjangan extends BaseController
             return redirect()->back()->with('gagal', 'Pengajuan tidak ditemukan atau sudah diputuskan.');
         }
         $lama = $this->infoSewa($db, (int) $p->id_sewa);
+        
+        if (date('Y-m-d') >= $lama->tanggal_berakhir) {
+            $db->transRollback();
+            return redirect()->back()->with('gagal', 'Tidak dapat disetujui karena tanggal mulai sewa baru sudah tiba atau terlewat. Silakan tolak pengajuan ini.');
+        }
 
-        // Sewa baru mulai sehari setelah sewa lama berakhir, durasi satu tahun
-        $mulai    = date('Y-m-d', strtotime($lama->tanggal_berakhir . ' +1 day'));
-        $berakhir = date('Y-m-d', strtotime($mulai . ' +1 year -1 day'));
+        // Sewa baru mulai tepat setelah sewa lama berakhir (continuum)
+        $mulai    = $lama->tanggal_berakhir;
+        $berakhir = date('Y-m-d', strtotime($mulai . ' +1 year'));
 
         // Status 'menunggu_pembayaran' sampai pelunasan dibayar
         $db->table('sewa')->insert([
@@ -38,26 +43,14 @@ class Perpanjangan extends BaseController
         ]);
         $idSewaBaru = $db->insertID();
 
-        // Tagihan pelunasan sewa baru (harga sewa tahunan kamar, jatuh tempo = tanggal mulai)
-        $kamar = $db->table('kamar')->where('id_kamar', $lama->id_kamar)->get()->getRow();
-        $db->table('tagihan')->insert([
-            'id_sewa'             => $idSewaBaru,
-            'jenis_tagihan'       => 'pelunasan',
-            'jumlah_tagihan'      => $kamar->harga_sewa_tahunan,
-            'tanggal_jatuh_tempo' => $mulai,
-            'status_tagihan'      => 'belum_bayar',
-        ]);
-        $idTagihan = $db->insertID();
-
         $db->table('pengajuan_perpanjangan')->where('id_perpanjangan', $idPerpanjangan)->update(['status' => 'approved']);
 
         $db->table('notifikasi')->insert([
             'id_pengguna'      => $lama->id_pengguna,
-            'id_tagihan'       => $idTagihan,
             'jenis_notifikasi' => 'perpanjangan',
             'status_wa'        => model(\App\Models\NotifikasiModel::class)->statusWaAwal((int) $lama->id_pengguna, 'perpanjangan'),
             'waktu_kirim'      => \App\Models\NotifikasiModel::sekarangWib(),
-            'pesan'            => 'Perpanjangan sewa disetujui. Tagihan pelunasan sewa baru sudah dibuat.',
+            'pesan'            => 'Perpanjangan sewa disetujui. Silakan buka menu Tagihan untuk memilih skema pembayaran (DP 50% atau Lunas).',
         ]);
         $db->transComplete();
 
