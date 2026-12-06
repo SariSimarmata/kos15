@@ -13,11 +13,11 @@ use DateTimeZone;
  * Satu pintu untuk membuat notifikasi (kartu Notifikasi dan Pengingat Harian).
  *
  * 1. Pengingat tagihan H-7, H-3, H-1  -> pengingatTagihan(), dipakai `php spark pengingat:kirim`
- * 2. Notifikasi untuk pemilik         -> pemesananBaru(), pembayaranTunai(), perpanjanganBaru(), laporanKerusakan()
+ * 2. Notifikasi untuk pemilik         -> pemesananBaru(), pembayaranTunai(), perpanjanganBaru(), aduanBaru()
  * 3. Halaman tujuan saat diklik       -> tujuan()
  *
  * Contoh pemakaian dari kartu lain:
- *   (new NotifikasiService())->laporanKerusakan($idLaporan, session('nama'), 'K-02', 'Lampu kamar mati');
+ *   (new NotifikasiService())->aduanBaru($idAduan, session('nama'), '102', 'kerusakan', 'Lampu kamar mati');
  */
 class NotifikasiService
 {
@@ -200,13 +200,28 @@ class NotifikasiService
             . ' mulai ' . tanggal_indonesia($tanggalPerpanjangan) . '.');
     }
 
-    /** Penghuni melaporkan kerusakan. */
-    public function laporanKerusakan(int $idLaporan, string $namaPenghuni, string $nomorKamar, string $ringkasan): int
+    /** Penghuni mengirim aduan (kerusakan, kebisingan, ketidaknyamanan); pemilik diberi tahu (Kartu 7). */
+    public function aduanBaru(int $idAduan, string $namaPenghuni, ?string $nomorKamar, string $jenis, string $ringkasan): int
     {
-        $ringkasan = mb_strimwidth(trim($ringkasan), 0, 80, '...');
+        $label = mb_strtolower(AduanAturan::JENIS[$jenis] ?? 'aduan');
+        $lokasi = $nomorKamar !== null ? ' (Kamar ' . $nomorKamar . ')' : '';
 
-        return $this->keSemuaPemilik('aduan', 'Laporan kerusakan baru dari ' . $namaPenghuni . ' (Kamar ' . $nomorKamar
-            . '): ' . $ringkasan, null, $idLaporan);
+        return $this->keSemuaPemilik('aduan', 'Aduan ' . $label . ' baru dari ' . $namaPenghuni . $lokasi
+            . ': ' . AduanAturan::ringkas($ringkasan), null, $idAduan);
+    }
+
+    /** Pemilik mengubah status aduan; penghuni pelapor diberi tahu (Kartu 7). */
+    public function aduanStatusBerubah(int $idPenghuni, int $idAduan, string $deskripsi, string $statusBaru): int
+    {
+        $status = mb_strtolower(AduanAturan::STATUS[$statusBaru] ?? $statusBaru);
+
+        return $this->notifikasi->kirim(
+            $idPenghuni,
+            'aduan',
+            'Status aduanmu ("' . AduanAturan::ringkas($deskripsi, 50) . '") sekarang ' . $status . '.',
+            null,
+            $idAduan
+        );
     }
 
     /** Penghuni mengirim foto bukti piket; pemilik perlu memeriksa (Kartu 8). */
@@ -241,7 +256,7 @@ class NotifikasiService
                     ? ['pemilik/konfirmasi-tunai', 'pemilik/pembayaran']
                     : ['pemilik/pembayaran', 'pemilik/tagihan'],
                 'perpanjangan' => ['pemilik/perpanjangan', 'pemilik/penghuni'],
-                'aduan'        => ['pemilik/kerusakan'],
+                'aduan'        => ['pemilik/aduan'],
                 'piket'        => ['pemilik/piket'],
                 default        => ['pemilik/tagihan'],      // tagihan, denda, meteran
             },
@@ -249,7 +264,7 @@ class NotifikasiService
                 'tagihan', 'denda', 'pembayaran', 'meteran' => $idTagihan !== null
                     ? ['penghuni/tagihan/' . $idTagihan . '/bayar', 'penghuni/tagihan']
                     : ['penghuni/tagihan'],
-                'aduan'        => ['penghuni/kerusakan'],
+                'aduan'        => ['penghuni/aduan/saya', 'penghuni/aduan'],
                 'piket'        => ['penghuni/piket'],
                 'perpanjangan' => ['penghuni/sewa'],
                 default        => ['penghuni/tagihan'],      // pemesanan disetujui -> lanjut bayar

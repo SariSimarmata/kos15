@@ -31,7 +31,7 @@ $grupMenu = [
         'pemilik/kamar'            => ['Katalog Kamar', 'bi-grid'],
         'pemilik/info-kos'         => ['Info Kos dan Tarif', 'bi-info-circle'],
         'pemilik/pengumuman'       => ['Pengumuman', 'bi-megaphone'],
-        'pemilik/kerusakan'        => ['Status Kerusakan', 'bi-wrench'],
+        'pemilik/aduan'            => ['Aduan', 'bi-chat-left-text'],
     ],
 ];
 
@@ -43,6 +43,7 @@ try {
         ->where('status_pengajuan', 'pending')
         ->countAllResults();
     $angkaMenu['pemilik/piket'] = model(\App\Models\PiketModel::class)->hitungPerStatus()['menunggu_konfirmasi'];
+    $angkaMenu['pemilik/aduan'] = model(\App\Models\AduanModel::class)->hitungPerStatus()['dilaporkan'];
     $angkaMenu['pemilik/konfirmasi-tunai'] = model(\App\Models\PembayaranModel::class)->jumlahTunaiMenunggu();
 } catch (\Throwable $e) {
     // Sidebar tidak boleh membuat halaman gagal tampil

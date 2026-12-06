@@ -79,6 +79,12 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
     $routes->post('pemesanan/(:num)/setujui', 'Pemesanan::setujui/$1');
     $routes->post('pemesanan/(:num)/tolak', 'Pemesanan::tolak/$1');
 
+    // Kartu 7: aduan (kerusakan, kebisingan, ketidaknyamanan)
+    $routes->get('aduan', 'Pemilik\Aduan::index');
+    $routes->get('aduan/(:num)', 'Pemilik\Aduan::detail/$1');
+    $routes->post('aduan/(:num)/status', 'Pemilik\Aduan::ubahStatus/$1');
+    $routes->get('aduan/(:num)/foto', 'Pemilik\Aduan::foto/$1');
+
     // Kartu 11: perpanjangan dan pembatalan sewa
     $routes->post('perpanjangan/(:num)/setujui', 'Pemilik\Perpanjangan::setujui/$1');
     $routes->post('perpanjangan/(:num)/tolak', 'Pemilik\Perpanjangan::tolak/$1');
@@ -107,6 +113,13 @@ $routes->group('penghuni', ['filter' => 'peran:penghuni'], static function ($rou
 
     // Kartu 11: ajukan perpanjangan sewa
     $routes->post('sewa/(:num)/perpanjangan', 'Penghuni\Perpanjangan::ajukan/$1');
+
+    // Kartu 7: aduan. Rute tetap (baru, saya) ditulis sebelum rute berparameter.
+    $routes->get('aduan', 'Penghuni\Aduan::index');
+    $routes->get('aduan/saya', 'Penghuni\Aduan::saya');
+    $routes->get('aduan/baru', 'Penghuni\Aduan::baru');
+    $routes->post('aduan', 'Penghuni\Aduan::simpan');
+    $routes->get('aduan/(:num)/foto', 'Penghuni\Aduan::foto/$1');
 
     // Kartu 8 (piket): lihat jadwal dan kirim foto dari kamera
     $routes->get('piket', 'Penghuni\Piket::index');
