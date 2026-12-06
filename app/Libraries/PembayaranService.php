@@ -150,8 +150,8 @@ class PembayaranService
      * Tagihan sengaja TIDAK diubah, jadi tetap belum_bayar sampai pemilik mengonfirmasi.
      *
      * tanggal_bayar diisi waktu pengajuan supaya Riwayat punya tanggal. Saat dikonfirmasi diganti waktu konfirmasi.
-     * order_id memakai awalan TUNAI sebagai nomor bukti (kolomnya unik dan boleh kosong untuk tunai, tapi
-     * Riwayat dan Kwitansi menampilkannya sebagai "No. transaksi").
+     * order_id dikosongkan untuk tunai: constraint chk_pembayaran_tunai_tanpa_gateway di database melarang
+     * order_id pada pembayaran tunai. Riwayat dan Kwitansi menampilkan "–" bila kosong.
      *
      * @return int id_pembayaran yang baru dibuat
      *
@@ -202,7 +202,6 @@ class PembayaranService
             $tersimpan = $model->insert([
                 'id_tagihan'        => $idTagihan,
                 'metode'            => 'tunai',
-                'order_id'          => PembayaranModel::buatOrderId($idTagihan, str_replace('-', '', substr($sekarang, 0, 10)), 'TUNAI'),
                 'tanggal_bayar'     => $sekarang,
                 'jumlah_bayar'      => $nominal,
                 'status_pembayaran' => 'menunggu',

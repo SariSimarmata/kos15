@@ -442,7 +442,7 @@ Catatan:
 - **Pengajuan ganda dicegah** jika tagihan masih punya pembayaran tunai yang menunggu, atau kode QRIS yang masih berlaku. Baris tagihan dikunci (`SELECT ... FOR UPDATE`) seperti pada pembuatan QRIS.
 - Jika tagihan lunas lewat QRIS, pengajuan tunai yang masih menunggu otomatis menjadi `kedaluwarsa` (aturan lama di `lunasi()`).
 - Tabel `pembayaran` tidak punya kolom alasan penolakan, jadi alasan dikirim lewat notifikasi ke penghuni.
-- `tanggal_bayar` untuk tunai diisi waktu pengajuan, lalu diganti waktu konfirmasi saat berhasil. `order_id` berawalan `TUNAI-` dipakai sebagai nomor bukti.
+- `tanggal_bayar` untuk tunai diisi waktu pengajuan, lalu diganti waktu konfirmasi saat berhasil. `order_id` dikosongkan untuk tunai (aturan database `chk_pembayaran_tunai_tanpa_gateway`), jadi kolom nomor transaksi di Riwayat tampil `–`.
 - Test case: `docs/05_test_case.csv` (5 skenario: ajukan, konfirmasi, tolak, ajukan ganda, bukti tampil). Akun uji dari `kos15.sql`: `pemilik`, `budi`, `sari` (kata sandi `password123`).
 
 ## 14. WhatsApp Otomatis

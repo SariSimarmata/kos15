@@ -49,6 +49,11 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
 
         // Tagihan (Kartu 3): seluruh tagihan dengan filter belum lunas dan lewat jatuh tempo
     $routes->get('tagihan', 'Pemilik\Tagihan::index');
+    
+    // Konfirmasi pembayaran tunai (Kartu 6)
+    $routes->get('konfirmasi-tunai', 'Pemilik\KonfirmasiTunai::index');
+    $routes->post('konfirmasi-tunai/(:num)/konfirmasi', 'Pemilik\KonfirmasiTunai::konfirmasi/$1');
+    $routes->post('konfirmasi-tunai/(:num)/tolak', 'Pemilik\KonfirmasiTunai::tolak/$1');
 
     // Pantau pembayaran: semua pembayaran QRIS dan tunai penghuni beserta statusnya
     $routes->get('pembayaran', 'Pemilik\Pembayaran::index');
@@ -107,6 +112,7 @@ $routes->group('penghuni', ['filter' => 'peran:penghuni'], static function ($rou
     $routes->get('bayar', 'Penghuni\Pembayaran::mulai');                        // menu "Bayar Tagihan"
     $routes->get('tagihan/(:num)/bayar', 'Penghuni\Pembayaran::pilih/$1');
     $routes->post('tagihan/(:num)/qris', 'Penghuni\Pembayaran::buatQris/$1');
+        $routes->post('tagihan/(:num)/tunai', 'Penghuni\PembayaranTunai::ajukan/$1');
     $routes->get('pembayaran/(:num)', 'Penghuni\Pembayaran::qris/$1');
     $routes->get('pembayaran/(:num)/status', 'Penghuni\Pembayaran::status/$1'); // JSON untuk polling
     $routes->get('pembayaran/(:num)/kwitansi', 'Penghuni\Riwayat::kwitansi/$1');
