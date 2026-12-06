@@ -248,6 +248,12 @@ class NotifikasiService
     {
         $idTagihan = $notif['id_tagihan'] !== null ? (int) $notif['id_tagihan'] : null;
         $jenis     = (string) $notif['jenis_notifikasi'];
+        $jenis     = [
+            'pengingat_jatuh_tempo' => 'tagihan',
+            'tagihan_terlambat'     => 'tagihan',
+            'pemesanan_baru'        => 'pemesanan',
+            'status_pengajuan'      => 'pemesanan',
+        ][$jenis] ?? $jenis;
 
         $calon = match ($peran) {
             'pemilik' => match ($jenis) {

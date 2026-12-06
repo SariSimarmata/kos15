@@ -26,12 +26,12 @@ use Throwable;
  *  - Sudah berhasil -> tidak mengubah apa pun, tidak mengirim notifikasi lagi (idempoten).
  *  - Nominal dari gateway harus sama dengan jumlah_bayar.
  *  - berhasil: pembayaran berhasil + tagihan lunas + notifikasi penghuni dan pemilik.
- *  - kedaluwarsa / gagal: hanya mengubah pembayaran yang masih menunggu.
+ *  - gagal (termasuk kedaluwarsa): hanya mengubah pembayaran yang masih menunggu.
  */
 class PembayaranService
 {
     /**
-     * @param string|null $statusBaru berhasil | kedaluwarsa | gagal | null (tidak ada perubahan)
+     * @param string|null $statusBaru berhasil | gagal | null (tidak ada perubahan)
      * @param string      $sumber     untuk log, mis. "callback midtrans", "cek status duitku"
      *
      * @return array{kode: int, pesan: string}
@@ -79,13 +79,14 @@ class PembayaranService
             }
 
             if ($statusBaru === 'berhasil') {
-                // Settlement boleh menimpa kedaluwarsa/gagal: uangnya sudah masuk
+                // Settlement boleh menimpa gagal: uangnya sudah masuk
                 $this->lunasi($db, $bayar, $idTransaksi, $waktuBayar);
             } elseif ($bayar['status_pembayaran'] === 'menunggu') {
                 $this->harusBerhasil($db->table('pembayaran')
                     ->where('id_pembayaran', $bayar['id_pembayaran'])
                     ->where('status_pembayaran', 'menunggu')
                     ->update(['status_pembayaran' => $statusBaru]), 'ubah status pembayaran');
+                $gagalBaru = $statusBaru === 'gagal' ? (int) $bayar['id_pembayaran'] : null;
             }
 
             if ($db->transStatus() === false) {
@@ -99,7 +100,42 @@ class PembayaranService
             return ['kode' => 500, 'pesan' => 'Gagal memproses callback.'];
         }
 
+        // Setelah commit: gangguan notifikasi tidak boleh membatalkan perubahan status
+        if (isset($gagalBaru)) {
+            $this->beriTahuGagal($gagalBaru);
+        }
+
         return ['kode' => 200, 'pesan' => 'OK'];
+    }
+
+    /** QRIS yang waktunya habis menjadi gagal, dan penghuni diberi tahu sekali. */
+    public function kedaluwarsakan(int $idPembayaran, string $sekarangWib): void
+    {
+        if (model(PembayaranModel::class)->tandaiKedaluwarsa($idPembayaran, $sekarangWib)) {
+            $this->beriTahuGagal($idPembayaran);
+        }
+    }
+
+    private function beriTahuGagal(int $idPembayaran): void
+    {
+        try {
+            helper('kos');
+            $detail = model(PembayaranModel::class)->detailLengkap($idPembayaran);
+            if ($detail === null || $detail['status_tagihan'] !== 'belum_bayar') {
+                return;
+            }
+
+            $jenis = TagihanModel::LABEL_JENIS[$detail['jenis_tagihan']] ?? $detail['jenis_tagihan'];
+            model(NotifikasiModel::class)->kirim(
+                (int) $detail['id_pengguna'],
+                'pembayaran',
+                'Pembayaran QRIS ' . rupiah($detail['jumlah_bayar']) . ' untuk tagihan ' . $jenis
+                    . ' gagal atau kedaluwarsa. Tagihan belum lunas, silakan buat kode QRIS baru.',
+                (int) $detail['id_tagihan']
+            );
+        } catch (Throwable $e) {
+            log_message('error', 'Notifikasi QRIS gagal {id}: {pesan}', ['id' => $idPembayaran, 'pesan' => $e->getMessage()]);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -114,8 +150,8 @@ class PembayaranService
      * Tagihan sengaja TIDAK diubah, jadi tetap belum_bayar sampai pemilik mengonfirmasi.
      *
      * tanggal_bayar diisi waktu pengajuan supaya Riwayat punya tanggal. Saat dikonfirmasi diganti waktu konfirmasi.
-     * order_id memakai awalan TUNAI sebagai nomor bukti (kolomnya unik dan boleh kosong untuk tunai, tapi
-     * Riwayat dan Kwitansi menampilkannya sebagai "No. transaksi").
+     * order_id dikosongkan untuk tunai: constraint chk_pembayaran_tunai_tanpa_gateway di database melarang
+     * order_id pada pembayaran tunai. Riwayat dan Kwitansi menampilkan "–" bila kosong.
      *
      * @return int id_pembayaran yang baru dibuat
      *
@@ -166,7 +202,6 @@ class PembayaranService
             $tersimpan = $model->insert([
                 'id_tagihan'        => $idTagihan,
                 'metode'            => 'tunai',
-                'order_id'          => PembayaranModel::buatOrderId($idTagihan, str_replace('-', '', substr($sekarang, 0, 10)), 'TUNAI'),
                 'tanggal_bayar'     => $sekarang,
                 'jumlah_bayar'      => $nominal,
                 'status_pembayaran' => 'menunggu',
@@ -212,7 +247,7 @@ class PembayaranService
             $bayar = $this->kunciTunaiMenunggu($db, $idPembayaran);
 
             // Tagihan yang sudah lunas (mis. lewat QRIS) tidak boleh dilunasi lagi.
-            // Biasanya pengajuan ini sudah otomatis kedaluwarsa oleh lunasi() QRIS, ini jaga-jaga jika berbarengan.
+            // Biasanya pengajuan ini sudah otomatis gagal oleh lunasi() QRIS, ini jaga-jaga jika berbarengan.
             $statusTagihan = $db->query('SELECT status_tagihan FROM tagihan WHERE id_tagihan = ? FOR UPDATE', [$bayar['id_tagihan']])->getRow('status_tagihan');
             if ($statusTagihan === 'lunas') {
                 throw new DomainException('Tagihan ini sudah lunas.');
@@ -260,6 +295,27 @@ class PembayaranService
             $detail = model(PembayaranModel::class)->detailLengkap($idPembayaran);
             if ($detail === null) {
                 throw new RuntimeException('Data pembayaran ' . $idPembayaran . ' tidak lengkap.');
+            }
+            
+            // Cek loophole pembatalan sewa (Jika tagihan dp/pelunasan dan waktu sudah lewat, batalkan sewa)
+            $waktuSekarang = NotifikasiModel::sekarangWib();
+            if (in_array($detail['jenis_tagihan'], ['dp', 'pelunasan'], true) && $waktuSekarang > $detail['tanggal_jatuh_tempo']) {
+                $idSewa = (int) $db->table('tagihan')->select('id_sewa')->where('id_tagihan', $detail['id_tagihan'])->get()->getRow('id_sewa');
+                
+                // Batalkan tagihan
+                $db->table('tagihan')->where('id_sewa', $idSewa)->whereIn('jenis_tagihan', ['dp', 'pelunasan'])->where('status_tagihan', 'belum_bayar')->update(['status_tagihan' => 'batal']);
+                // Batalkan sewa
+                $db->table('sewa')->where('id_sewa', $idSewa)->where('status_sewa', 'menunggu_pembayaran')->update(['status_sewa' => 'batal']);
+                
+                // Kosongkan kamar
+                $sewa = $db->table('sewa s')->select('p.id_kamar')->join('pemesanan p', 'p.id_pemesanan = s.id_pemesanan')->where('s.id_sewa', $idSewa)->get()->getRow();
+                if ($sewa) {
+                    $masihAktif = (int) $db->table('sewa s')->join('pemesanan p', 'p.id_pemesanan = s.id_pemesanan')
+                                          ->where('p.id_kamar', $sewa->id_kamar)->where('s.status_sewa', 'aktif')->countAllResults();
+                    if ($masihAktif === 0) {
+                        $db->table('kamar')->where('id_kamar', $sewa->id_kamar)->update(['status_kamar' => 'kosong']);
+                    }
+                }
             }
 
             $alasan = trim((string) $alasan);

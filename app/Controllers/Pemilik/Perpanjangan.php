@@ -21,13 +21,18 @@ class Perpanjangan extends BaseController
         $p = $db->query('SELECT * FROM pengajuan_perpanjangan WHERE id_perpanjangan = ? FOR UPDATE', [$idPerpanjangan])->getRow();
         if (!$p || $p->status !== 'pending') {
             $db->transRollback();
-            return redirect()->back()->with('error', 'Pengajuan tidak ditemukan atau sudah diputuskan.');
+            return redirect()->back()->with('gagal', 'Pengajuan tidak ditemukan atau sudah diputuskan.');
         }
         $lama = $this->infoSewa($db, (int) $p->id_sewa);
+        
+        if (date('Y-m-d') >= $lama->tanggal_berakhir) {
+            $db->transRollback();
+            return redirect()->back()->with('gagal', 'Tidak dapat disetujui karena tanggal mulai sewa baru sudah tiba atau terlewat. Silakan tolak pengajuan ini.');
+        }
 
-        // Sewa baru mulai sehari setelah sewa lama berakhir, durasi satu tahun
-        $mulai    = date('Y-m-d', strtotime($lama->tanggal_berakhir . ' +1 day'));
-        $berakhir = date('Y-m-d', strtotime($mulai . ' +1 year -1 day'));
+        // Sewa baru mulai tepat setelah sewa lama berakhir (continuum)
+        $mulai    = $lama->tanggal_berakhir;
+        $berakhir = date('Y-m-d', strtotime($mulai . ' +1 year'));
 
         // Status 'menunggu_pembayaran' sampai pelunasan dibayar
         $db->table('sewa')->insert([
@@ -38,30 +43,20 @@ class Perpanjangan extends BaseController
         ]);
         $idSewaBaru = $db->insertID();
 
-        // Tagihan pelunasan sewa baru (harga sewa tahunan kamar, jatuh tempo = tanggal mulai)
-        $kamar = $db->table('kamar')->where('id_kamar', $lama->id_kamar)->get()->getRow();
-        $db->table('tagihan')->insert([
-            'id_sewa'             => $idSewaBaru,
-            'jenis_tagihan'       => 'pelunasan',
-            'jumlah_tagihan'      => $kamar->harga_sewa_tahunan,
-            'tanggal_jatuh_tempo' => $mulai,
-            'status_tagihan'      => 'belum_bayar',
-        ]);
-        $idTagihan = $db->insertID();
-
         $db->table('pengajuan_perpanjangan')->where('id_perpanjangan', $idPerpanjangan)->update(['status' => 'approved']);
 
         $db->table('notifikasi')->insert([
             'id_pengguna'      => $lama->id_pengguna,
-            'id_tagihan'       => $idTagihan,
             'jenis_notifikasi' => 'perpanjangan',
-            'pesan'            => 'Perpanjangan sewa disetujui. Tagihan pelunasan sewa baru sudah dibuat.',
+            'status_wa'        => model(\App\Models\NotifikasiModel::class)->statusWaAwal((int) $lama->id_pengguna, 'perpanjangan'),
+            'waktu_kirim'      => \App\Models\NotifikasiModel::sekarangWib(),
+            'pesan'            => 'Perpanjangan sewa disetujui. Silakan buka menu Tagihan untuk memilih skema pembayaran (DP 50% atau Lunas).',
         ]);
         $db->transComplete();
 
         return $db->transStatus()
-            ? redirect()->back()->with('success', 'Perpanjangan disetujui.')
-            : redirect()->back()->with('error', 'Gagal menyetujui perpanjangan.');
+            ? redirect()->back()->with('sukses', 'Perpanjangan disetujui.')
+            : redirect()->back()->with('gagal', 'Gagal menyetujui perpanjangan.');
     }
 
     public function tolak(int $idPerpanjangan)
@@ -72,7 +67,7 @@ class Perpanjangan extends BaseController
         $p = $db->query('SELECT * FROM pengajuan_perpanjangan WHERE id_perpanjangan = ? FOR UPDATE', [$idPerpanjangan])->getRow();
         if (!$p || $p->status !== 'pending') {
             $db->transRollback();
-            return redirect()->back()->with('error', 'Pengajuan tidak ditemukan atau sudah diputuskan.');
+            return redirect()->back()->with('gagal', 'Pengajuan tidak ditemukan atau sudah diputuskan.');
         }
         $sewa = $this->infoSewa($db, (int) $p->id_sewa);
 
@@ -80,13 +75,15 @@ class Perpanjangan extends BaseController
         $db->table('notifikasi')->insert([
             'id_pengguna'      => $sewa->id_pengguna,
             'jenis_notifikasi' => 'perpanjangan',
+            'status_wa'        => model(\App\Models\NotifikasiModel::class)->statusWaAwal((int) $sewa->id_pengguna, 'perpanjangan'),
+            'waktu_kirim'      => \App\Models\NotifikasiModel::sekarangWib(),
             'pesan'            => 'Pengajuan perpanjangan sewa ditolak.',
         ]);
         $db->transComplete();
 
         return $db->transStatus()
-            ? redirect()->back()->with('success', 'Pengajuan ditolak.')
-            : redirect()->back()->with('error', 'Gagal menolak pengajuan.');
+            ? redirect()->back()->with('sukses', 'Pengajuan ditolak.')
+            : redirect()->back()->with('gagal', 'Gagal menolak pengajuan.');
     }
 
     /** Pembatalan: status sewa, tagihan, dan kamar diubah dalam SATU transaksi. */
@@ -111,7 +108,7 @@ class Perpanjangan extends BaseController
             || $pelunasan->status_tagihan !== 'belum_bayar'
             || date('Y-m-d') < $sewa->tanggal_mulai) {
             $db->transRollback();
-            return redirect()->back()->with('error', 'Sewa belum memenuhi syarat untuk dibatalkan.');
+            return redirect()->back()->with('gagal', 'Sewa belum memenuhi syarat untuk dibatalkan.');
         }
 
         $db->table('sewa')->where('id_sewa', $idSewa)->update(['status_sewa' => 'batal']);
@@ -130,13 +127,15 @@ if ($masihAktif === 0) {
             'id_pengguna'      => $sewa->id_pengguna,
             'id_tagihan'       => $pelunasan->id_tagihan,
             'jenis_notifikasi' => 'tagihan',
+            'status_wa'        => model(\App\Models\NotifikasiModel::class)->statusWaAwal((int) $sewa->id_pengguna, 'tagihan'),
+            'waktu_kirim'      => \App\Models\NotifikasiModel::sekarangWib(),
             'pesan'            => 'Sewa dibatalkan karena pelunasan belum dibayar sampai tanggal mulai.',
         ]);
         $db->transComplete();
 
         return $db->transStatus()
-            ? redirect()->back()->with('success', 'Sewa dibatalkan.')
-            : redirect()->back()->with('error', 'Pembatalan gagal.');
+            ? redirect()->back()->with('sukses', 'Sewa dibatalkan.')
+            : redirect()->back()->with('gagal', 'Pembatalan gagal.');
     }
 
     private function infoSewa($db, int $idSewa)

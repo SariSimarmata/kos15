@@ -50,6 +50,14 @@ $angka = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '
                 <?= $pesan('jadwal_pengingat') ?>
                 <div class="form-text">Angka dipisah koma, mis. 7,3,1 berarti pengingat H-7, H-3, dan H-1.</div>
             </div>
+            <div class="col-md-6">
+                <label for="jam_pengingat" class="form-label">Jam kirim pengingat (WIB)</label>
+                <input type="time" id="jam_pengingat" name="jam_pengingat"
+                    class="form-control <?= $salah('jam_pengingat') ?>"
+                    value="<?= esc($nilai('jam_pengingat', $info['jam_pengingat'])) ?>">
+                <?= $pesan('jam_pengingat') ?>
+                <div class="form-text">Pengingat tagihan dikirim ke WhatsApp penghuni otomatis tiap hari pada jam ini. Penjadwal harus menyala (lihat halaman WhatsApp Otomatis).</div>
+            </div>
         </div>
     </div>
 

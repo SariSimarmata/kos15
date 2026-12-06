@@ -16,6 +16,11 @@ $kategori = [
     'piket'        => ['Piket', 'lencana-biru'],
     'perpanjangan' => ['Perpanjangan', 'lencana-biru'],
     'meteran'      => ['Meteran', 'lencana-abu'],
+    // Jenis yang dipakai data contoh di kos15.sql
+    'pengingat_jatuh_tempo' => ['Tagihan', 'lencana-kuning'],
+    'tagihan_terlambat'     => ['Terlambat', 'lencana-merah'],
+    'pemesanan_baru'        => ['Pemesanan', 'lencana-biru'],
+    'status_pengajuan'      => ['Pemesanan', 'lencana-biru'],
 ];
 $panelPemilik = in_array($peran, ['pemilik', 'penghuni'], true); // layout sidebar
 ?>

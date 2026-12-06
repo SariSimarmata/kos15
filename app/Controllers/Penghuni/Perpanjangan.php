@@ -28,7 +28,7 @@ class Perpanjangan extends BaseController
 
         if (!$sewa || (int) $sewa->id_pengguna !== (int) session('id_pengguna') || $sewa->status_sewa !== 'aktif') {
             $db->transRollback();
-            return redirect()->back()->with('error', 'Sewa tidak ditemukan atau belum aktif.');
+            return redirect()->back()->with('gagal', 'Sewa tidak ditemukan atau belum aktif.');
         }
 
         // Hanya satu pengajuan menunggu per sewa
@@ -36,7 +36,7 @@ class Perpanjangan extends BaseController
             ->where(['id_sewa' => $idSewa, 'status' => 'pending'])->countAllResults();
         if ($menunggu > 0) {
             $db->transRollback();
-            return redirect()->back()->with('error', 'Masih ada pengajuan yang menunggu keputusan.');
+            return redirect()->back()->with('gagal', 'Masih ada pengajuan yang menunggu keputusan.');
         }
 
         // Tanggal perpanjangan = awal sewa baru (sehari setelah sewa lama berakhir)
@@ -52,14 +52,16 @@ class Perpanjangan extends BaseController
             $db->table('notifikasi')->insert([
                 'id_pengguna'      => $pm->id_pengguna,
                 'jenis_notifikasi' => 'perpanjangan',
+                'status_wa'        => model(\App\Models\NotifikasiModel::class)->statusWaAwal((int) $pm->id_pengguna, 'perpanjangan'),
+                'waktu_kirim'      => \App\Models\NotifikasiModel::sekarangWib(),
                 'pesan'            => "Penghuni mengajukan perpanjangan sewa satu tahun untuk sewa #{$idSewa}.",
             ]);
         }
         $db->transComplete();
 
         if (!$db->transStatus()) {
-            return redirect()->back()->with('error', 'Pengajuan gagal, coba lagi.');
+            return redirect()->back()->with('gagal', 'Pengajuan gagal, coba lagi.');
         }
-        return redirect()->back()->with('success', 'Pengajuan perpanjangan terkirim.');
+        return redirect()->back()->with('sukses', 'Pengajuan perpanjangan terkirim.');
     }
 }

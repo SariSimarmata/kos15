@@ -215,8 +215,7 @@ class QrisGateway
             'settlement'                 => 'berhasil',
             // capture hanya untuk kartu kredit; anggap lunas kecuali ditandai fraud
             'capture'                    => ($fraudStatus === null || $fraudStatus === 'accept') ? 'berhasil' : null,
-            'expire'                     => 'kedaluwarsa',
-            'cancel', 'deny', 'failure'  => 'gagal',
+            'expire', 'cancel', 'deny', 'failure' => 'gagal', // enum database tidak punya "kedaluwarsa"
             default                      => null, // pending, authorize, refund, dll.
         };
     }
