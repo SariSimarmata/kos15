@@ -30,6 +30,7 @@ class InfoKosModel extends Model
     protected $allowedFields    = [
         'lokasi',
         'jadwal_pengingat',
+        'jam_pengingat',
         'no_whatsapp',
         'tarif_listrik_per_kwh',
         'tarif_air_per_m3',
@@ -58,10 +59,14 @@ class InfoKosModel extends Model
     public const PENGINGAT_MAKS_HARI   = 30;
     public const PENGINGAT_MAKS_JUMLAH = 5;
 
+    /** Jam kirim pengingat bila belum diatur (format HH:MM, WIB). */
+    public const JAM_BAWAAN = '08:00';
+
     /** Dipakai hanya bila tabel kosong, supaya halaman lain tidak error. */
     public const BAWAAN = [
         'lokasi'                    => '',
         'jadwal_pengingat'          => '7,3,1',
+        'jam_pengingat'             => self::JAM_BAWAAN,
         'no_whatsapp'               => '',
         'tarif_listrik_per_kwh'     => 0,
         'tarif_air_per_m3'          => 0,
@@ -96,6 +101,7 @@ class InfoKosModel extends Model
         }
         $baris['batas_menginap_per_minggu'] = (int) ($baris['batas_menginap_per_minggu'] ?? 3);
         $baris['pengingat']                 = self::daftarPengingat((string) ($baris['jadwal_pengingat'] ?? ''));
+        $baris['jam_pengingat']             = self::rapikanJam((string) ($baris['jam_pengingat'] ?? '')) ?? self::JAM_BAWAAN;
 
         return $baris;
     }
@@ -129,6 +135,13 @@ class InfoKosModel extends Model
     {
         $data = array_intersect_key($data, array_flip($this->allowedFields));
 
+        // Basis data lama belum punya kolom jam_pengingat (sql/jam_jadwal_pengingat.sql belum dijalankan):
+        // lewati kolom itu supaya sisa info kos tetap tersimpan.
+        if (isset($data['jam_pengingat']) && ! $this->db->fieldExists('jam_pengingat', $this->table)) {
+            unset($data['jam_pengingat']);
+            log_message('warning', 'info_kos.jam_pengingat belum ada. Jalankan sql/jam_jadwal_pengingat.sql.');
+        }
+
         $ada = $this->orderBy($this->primaryKey, 'ASC')->first();
 
         $berhasil = $ada === null
@@ -157,6 +170,10 @@ class InfoKosModel extends Model
                 'rules' => 'required|regex_match[/^(08[0-9]{8,12}|628[0-9]{8,11})$/]',
             ],
             'jadwal_pengingat' => ['label' => 'Jadwal pengingat', 'rules' => 'required|max_length[50]'],
+            'jam_pengingat' => [
+                'label' => 'Jam pengingat',
+                'rules' => 'required|regex_match[/^([01][0-9]|2[0-3]):[0-5][0-9]$/]',
+            ],
             'batas_menginap_per_minggu' => [
                 'label' => 'Batas menginap per minggu',
                 'rules' => 'required|is_natural_no_zero|less_than_equal_to[7]',
@@ -187,6 +204,10 @@ class InfoKosModel extends Model
             ],
             'jadwal_pengingat' => [
                 'required' => 'Jadwal pengingat wajib diisi, misalnya 7,3,1.',
+            ],
+            'jam_pengingat' => [
+                'required'    => 'Jam pengingat wajib diisi.',
+                'regex_match' => 'Jam pengingat tidak valid. Pakai format jam:menit, misalnya 08:00 atau 17:30.',
             ],
             'batas_menginap_per_minggu' => [
                 'required'           => 'Batas menginap per minggu wajib diisi.',
@@ -232,6 +253,10 @@ class InfoKosModel extends Model
         $jadwal = trim((string) ($mentah['jadwal_pengingat'] ?? ''));
         $data['jadwal_pengingat'] = self::rapikanJadwal($jadwal) ?? $jadwal;
 
+        // Kosong = jam bawaan. "8:00", "08.00", "08:00:00" menjadi "08:00"; yang tidak masuk akal dibiarkan untuk ditolak validasi.
+        $jam = trim((string) ($mentah['jam_pengingat'] ?? ''));
+        $data['jam_pengingat'] = $jam === '' ? self::JAM_BAWAAN : (self::rapikanJam($jam) ?? $jam);
+
         foreach (array_keys(self::TARIF) as $kolom) {
             $angka = str_replace([' ', ','], ['', '.'], trim((string) ($mentah[$kolom] ?? '')));
             $data[$kolom] = $angka;
@@ -269,6 +294,19 @@ class InfoKosModel extends Model
         rsort($angka);
 
         return implode(',', $angka);
+    }
+
+    /** "8:00", "08.00", "08:00:00" -> "08:00". Null bila bukan jam yang valid (00:00 sampai 23:59). */
+    public static function rapikanJam(string $teks): ?string
+    {
+        if (preg_match('/^(\d{1,2})[:.](\d{2})(?::\d{2})?$/', trim($teks), $m) !== 1) {
+            return null;
+        }
+        if ((int) $m[1] > 23 || (int) $m[2] > 59) {
+            return null;
+        }
+
+        return sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
     }
 
     /** True bila teks sudah berbentuk jadwal yang benar (hasil rapikanJadwal() sama persis). */

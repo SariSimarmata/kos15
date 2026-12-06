@@ -20,18 +20,20 @@ class Tagihan extends BaseController
     /** GET /penghuni/tagihan: daftar tagihan, plus pilihan skema bila belum dipilih. */
     public function index()
     {
-        $idPengguna = (int) session('id_pengguna');
-        $model      = model(TagihanModel::class);
-        $hariIni    = TagihanModel::hariIni();
+        $idPengguna    = (int) session('id_pengguna');
+        $model         = model(TagihanModel::class);
+        $hariIni       = TagihanModel::hariIni();
+        $waktuSekarang = TagihanModel::waktuSekarang();
 
         // Sewa yang belum punya tagihan: tampilkan pilihan skema beserta pratinjau nominalnya
         $perluSkema = [];
         foreach ($model->sewaBelumPilihSkema($idPengguna) as $sewa) {
-            $harga = TagihanModel::keRupiahBulat($sewa['harga_sewa_tahunan']);
-            $sewa['harga']  = $harga;
-            $sewa['rencana'] = [
-                'dp'    => TagihanModel::rencanaTagihanSewa($harga, 'dp', $sewa['tanggal_mulai'], $hariIni),
-                'lunas' => TagihanModel::rencanaTagihanSewa($harga, 'lunas', $sewa['tanggal_mulai'], $hariIni),
+            $harga              = TagihanModel::keRupiahBulat($sewa['harga_sewa_tahunan']);
+            $sewa['harga']      = $harga;
+            $sewa['boleh_dp']   = TagihanModel::bolehDp($sewa['tanggal_mulai'], $waktuSekarang);
+            $sewa['rencana']    = [
+                'dp'    => TagihanModel::rencanaTagihanSewa($harga, 'dp', $sewa['tanggal_mulai'], $waktuSekarang),
+                'lunas' => TagihanModel::rencanaTagihanSewa($harga, 'lunas', $sewa['tanggal_mulai'], $waktuSekarang),
             ];
             $perluSkema[] = $sewa;
         }
@@ -68,15 +70,18 @@ class Tagihan extends BaseController
         $skema  = (string) $this->request->getPost('skema');
         $model  = model(TagihanModel::class);
 
-        // Sewa harus milik penghuni yang login. Pesan sengaja sama dengan "tidak ada",
-        // supaya penghuni tidak bisa menebak sewa milik orang lain.
         $sewa = $model->dataSewaUntukTagihan($idSewa);
         if ($sewa === null || (int) $sewa['id_pengguna'] !== (int) session('id_pengguna')) {
             return redirect()->to('penghuni/tagihan')->with('gagal', 'Sewa tidak ditemukan.');
         }
 
+        $waktuSekarang = TagihanModel::waktuSekarang();
+        if ($skema === 'dp' && ! TagihanModel::bolehDp($sewa['tanggal_mulai'], $waktuSekarang)) {
+            $skema = 'lunas';
+        }
+
         try {
-            $dibuat = $model->buatTagihanSewa($idSewa, $skema);
+            $dibuat = $model->buatTagihanSewa($idSewa, $skema, $waktuSekarang);
         } catch (DomainException $e) {
             return redirect()->to('penghuni/tagihan')->with('gagal', $e->getMessage());
         } catch (Throwable $e) {

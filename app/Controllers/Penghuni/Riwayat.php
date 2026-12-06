@@ -3,6 +3,7 @@
 namespace App\Controllers\Penghuni;
 
 use App\Controllers\BaseController;
+use App\Libraries\PembayaranService;
 use App\Libraries\QrisGateway;
 use App\Models\PembayaranModel;
 use App\Models\TagihanModel;
@@ -27,7 +28,9 @@ class Riwayat extends BaseController
     {
         $cari   = trim((string) $this->request->getGet('cari'));
         $status = (string) $this->request->getGet('status');
-        model(PembayaranModel::class)->kedaluwarsakanMilikPenghuni((int) session('id_pengguna'), $this->sekarang());
+        foreach (model(PembayaranModel::class)->qrisBasiMilikPenghuni((int) session('id_pengguna'), $this->sekarang()) as $id) {
+            (new PembayaranService())->kedaluwarsakan($id, $this->sekarang());
+        }
 
         return view('penghuni/riwayat', [
             'judul'   => 'Riwayat Pembayaran',

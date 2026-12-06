@@ -27,7 +27,7 @@ composer install
 copy .env.example .env      # Windows (Mac/Linux: cp)
 ```
 
-1. Buat database kosong bernama `kos15` di phpMyAdmin.
+1. Buat database kosong bernama `db_kos` di phpMyAdmin.
 2. Buka `.env`, sesuaikan username dan password MySQL di laptop masing-masing.
 3. Jalankan server:
 
@@ -100,7 +100,7 @@ git push -u origin fitur/nama-kartu
 | `tagihan.jenis_tagihan`              | `dp`, `pelunasan`, `listrik_air`, `denda_piket`, `menginap_pengunjung` |
 | `tagihan.status_tagihan`             | `belum_bayar`, `lunas`                                       |
 | `pembayaran.metode`                  | `qris`, `tunai`                                              |
-| `pembayaran.status_pembayaran`       | `menunggu`, `berhasil`, `kedaluwarsa`, `gagal`, `ditolak`    |
+| `pembayaran.status_pembayaran`       | `menunggu`, `berhasil`, `gagal`                              |
 | `piket.status_piket`                 | `terjadwal`, `menunggu_verifikasi`, `selesai`, `tidak_piket` |
 | `aduan.status_aduan`                  | `dilaporkan`, `diproses`, `selesai`                          |
 | `pengumuman.jenis`                   | `pengumuman`, `peraturan`                                    |
@@ -255,7 +255,7 @@ Penghuni membayar tagihan dengan **QRIS dinamis**: nominal diambil otomatis dari
    MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxxxxxx
    MIDTRANS_IS_PRODUCTION=false
    ```
-3. **Siapkan database.** Import `kos15.sql` di phpMyAdmin. Tabel `pembayaran` dan `notifikasi` sudah ada di file itu, jadi tidak perlu migrate. Pastikan `database.default.database` di `.env` sama dengan nama database hasil import (`db_kos`).
+3. **Siapkan database.** Import `kos15.sql` di phpMyAdmin. Tabel `pembayaran` dan `notifikasi` sudah ada di file itu, jadi tidak perlu migrate. Import akan menghapus lalu membuat ulang semua tabel `db_kos`, jadi backup dulu bila ada data penting. Nomor kamar memakai 101-109 (lantai 1) dan 201-210 (lantai 2). Pastikan `database.default.database` di `.env` sama dengan nama database hasil import (`db_kos`).
 4. **Jalankan server:** `php spark serve` (http://localhost:8080).
 5. **Buka ngrok** supaya Midtrans bisa memanggil laptopmu:
    ```bash
@@ -288,7 +288,7 @@ Callback yang gagal (signature salah, order tidak dikenal, nominal berbeda, JSON
 | `transaction_status` | `pembayaran.status_pembayaran` | `tagihan.status_tagihan` |
 | --- | --- | --- |
 | `settlement` / `capture` | `berhasil` | `lunas` |
-| `expire` | `kedaluwarsa` | tetap `belum_bayar` |
+| `expire` | `gagal` (tampil sebagai Kedaluwarsa) | tetap `belum_bayar` |
 | `cancel` / `deny` / `failure` | `gagal` | tetap `belum_bayar` |
 | `pending` | tidak berubah | tidak berubah |
 
@@ -342,10 +342,10 @@ Contoh uji dengan data `kos15.sql` (tagihan 5 milik `sari`, jatuh tempo 25 Nov 2
 
 ```php
 $notif = new \App\Libraries\NotifikasiService();
-$notif->pemesananBaru('PSN-00003', 'Rina Wulandari', 'K-05', '2026-12-01');
-$notif->pembayaranTunai($idTagihan, 'Budi Santoso', 'K-01', 20000);
-$notif->perpanjanganBaru('Budi Santoso', 'K-01', '2027-08-01');
-$notif->laporanKerusakan($idLaporan, 'Sari Lestari', 'K-02', 'Lampu kamar mati');
+$notif->pemesananBaru('PSN-00003', 'Rina Wulandari', '201', '2026-12-01');
+$notif->pembayaranTunai($idTagihan, 'Budi Santoso', '101', 20000);
+$notif->perpanjanganBaru('Budi Santoso', '101', '2027-08-01');
+$notif->laporanKerusakan($idLaporan, 'Sari Lestari', '102', 'Lampu kamar mati');
 ```
 
 Setiap fungsi mengirim ke semua akun pemilik. Klik notifikasi (lonceng atau halaman `/notifikasi`) akan menandainya **sudah dibaca** lalu membuka halaman terkait. Jika halaman itu belum dibuat, pengguna kembali ke `/notifikasi`.
@@ -444,3 +444,49 @@ Catatan:
 - Tabel `pembayaran` tidak punya kolom alasan penolakan, jadi alasan dikirim lewat notifikasi ke penghuni.
 - `tanggal_bayar` untuk tunai diisi waktu pengajuan, lalu diganti waktu konfirmasi saat berhasil. `order_id` berawalan `TUNAI-` dipakai sebagai nomor bukti.
 - Test case: `docs/05_test_case.csv` (5 skenario: ajukan, konfirmasi, tolak, ajukan ganda, bukti tampil). Akun uji dari `kos15.sql`: `pemilik`, `budi`, `sari` (kata sandi `password123`).
+
+## 14. WhatsApp Otomatis
+
+Halaman pemilik: `/pemilik/whatsapp`. Notifikasi yang jenisnya terdaftar di `app/Config/Whatsapp.php` otomatis diberi `status_wa = menunggu`, lalu dikirim oleh:
+
+```bash
+php spark wa:kirim
+```
+
+atau tombol **Kirim Antrean Sekarang**.
+
+### Penjadwal otomatis (cara termudah)
+
+Aplikasi tidak bisa menjalankan dirinya sendiri, jadi ada satu perintah yang harus dibiarkan menyala:
+
+1. Jalankan **sekali** `sql/jam_jadwal_pengingat.sql` di phpMyAdmin (menambah kolom `info_kos.jam_pengingat`).
+2. Atur **Jam kirim pengingat** di halaman Info Kos (bawaan 08:00 WIB). Hari pengingat (7,3,1) di kolom sebelahnya.
+3. Klik dua kali `jalankan_wa.bat` (atau `php spark wa:jalan`) dan **biarkan jendelanya terbuka** di samping `php spark serve`.
+
+Tiap menit penjadwal membuat pengingat H-n pada atau sesudah jam yang diatur (sekali per hari; bila komputer baru menyala
+sesudah jam itu, pengingat hari ini tetap dibuat), lalu mengirim antrean WhatsApp. Halaman `/pemilik/whatsapp` menunjukkan
+penjadwal sedang aktif atau tidak.
+
+Bila perangkat Fonnte sedang putus ("disconnected device"), pesan **tidak ditandai gagal**. Statusnya tetap `menunggu` dan dicoba lagi
+tiap 5 menit sampai tersambung (maksimal 3 hari). Cek status **Connected** di dashboard Fonnte.
+
+Alternatif tanpa jendela terbuka: jadwalkan `php spark wa:jalan --sekali` tiap 1 menit di Task Scheduler (perintah `schtasks` di bawah
+tetap berlaku, tetapi dua tugas terpisah itu tidak lagi diperlukan).
+
+`.env`:
+
+```
+WHATSAPP_AKTIF=true
+WHATSAPP_GATEWAY=simulasi    # fonnte untuk mengirim sungguhan
+FONNTE_TOKEN=                # JANGAN di-commit
+```
+
+- Mode `simulasi` menandai pesan `terkirim` dengan keterangan `SIMULASI`, tanpa mengirim apa pun.
+- Nomor HP di data contoh adalah karangan. Sebelum memakai `fonnte`, ganti dengan nomor anggota kelompok.
+- Antrean lebih dari 3 hari dan pengingat untuk tagihan yang sudah lunas tidak dikirim.
+
+Jadwal otomatis tiap 5 menit di Windows (Command Prompt sebagai administrator):
+
+```bat
+schtasks /Create /SC MINUTE /MO 5 /TN "Kos15 WhatsApp" /TR "cmd /c cd /d C:\xampp\htdocs\kos15 && C:\xampp\php\php.exe spark wa:kirim"
+```

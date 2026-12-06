@@ -35,7 +35,9 @@ class Pembayaran extends BaseController
     public function mulai()
     {
         $sekarang = $this->sekarang()->format('Y-m-d H:i:s');
-        model(PembayaranModel::class)->kedaluwarsakanMilikPenghuni((int) session('id_pengguna'), $sekarang);
+        foreach (model(PembayaranModel::class)->qrisBasiMilikPenghuni((int) session('id_pengguna'), $sekarang) as $id) {
+            (new PembayaranService())->kedaluwarsakan($id, $sekarang);
+        }
 
         foreach (model(TagihanModel::class)->daftarPenghuni((int) session('id_pengguna'), $sekarang) as $t) {
             if ($t['status_tagihan'] === 'belum_bayar') {
@@ -52,6 +54,10 @@ class Pembayaran extends BaseController
         $tagihan = $this->tagihanMilikSaya($idTagihan);
         if ($tagihan === null) {
             return $this->aksesDitolak();
+        }
+
+        if ($tagihan['status_tagihan'] === 'batal') {
+            return redirect()->to('penghuni/tagihan')->with('gagal', 'Tagihan ini sudah dibatalkan.');
         }
 
         $aktif         = null;
@@ -87,8 +93,9 @@ class Pembayaran extends BaseController
 
         $kembali = 'penghuni/tagihan/' . $idTagihan . '/bayar';
 
-        if ($tagihan['status_tagihan'] === 'lunas') {
-            return redirect()->to($kembali)->with('gagal', 'Tagihan ini sudah lunas.');
+        if ($tagihan['status_tagihan'] !== 'belum_bayar') {
+            return redirect()->to($kembali)->with('gagal', $tagihan['status_tagihan'] === 'lunas'
+                ? 'Tagihan ini sudah lunas.' : 'Tagihan ini sudah dibatalkan.');
         }
 
         $gateway = PaymentGateway::aktif();
@@ -175,10 +182,13 @@ class Pembayaran extends BaseController
         $bayar = $this->perbaruiDariGateway($bayar);
         $bayar = $this->perbaruiKedaluwarsa($bayar);
 
+        $sisaDetik = $this->sisaDetik($bayar);
+        $bayar['status_pembayaran'] = PembayaranModel::statusTampil($bayar, $this->sekarang()->format('Y-m-d H:i:s'));
+
         return view('pembayaran/qris', [
             'judul'     => 'Pembayaran QRIS',
             'bayar'     => $bayar,
-            'sisaDetik' => $this->sisaDetik($bayar),
+            'sisaDetik' => $sisaDetik,
             'qrString'  => cache($this->kunciQr($bayar['order_id'])),
         ]);
     }
@@ -197,7 +207,7 @@ class Pembayaran extends BaseController
         return $this->response
             ->setHeader('Cache-Control', 'no-store')
             ->setJSON([
-                'status_pembayaran' => $bayar['status_pembayaran'],
+                'status_pembayaran' => PembayaranModel::statusTampil($bayar, $this->sekarang()->format('Y-m-d H:i:s')),
                 'status_tagihan'    => $bayar['status_tagihan'],
                 'tanggal_bayar'     => $bayar['tanggal_bayar'],
                 'sisa_detik'        => $this->sisaDetik($bayar),
@@ -233,7 +243,7 @@ class Pembayaran extends BaseController
     private function perbaruiKedaluwarsa(array $bayar): array
     {
         if ($bayar['status_pembayaran'] === 'menunggu' && $this->sisaDetik($bayar) === 0) {
-            model(PembayaranModel::class)->tandaiKedaluwarsa(
+            (new PembayaranService())->kedaluwarsakan(
                 (int) $bayar['id_pembayaran'],
                 $this->sekarang()->format('Y-m-d H:i:s')
             );

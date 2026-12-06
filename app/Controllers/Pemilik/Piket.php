@@ -5,15 +5,17 @@ namespace App\Controllers\Pemilik;
 use App\Controllers\BaseController;
 use App\Libraries\NotifikasiService;
 use App\Libraries\PiketAturan;
+use App\Libraries\PiketPemeriksaan;
 use App\Models\PiketModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RedirectResponse;
+use DomainException;
 use Throwable;
 
 /**
  * Jadwal piket oleh pemilik (Kartu 8): buat, ubah, dan lihat foto bukti.
  * Route dilindungi filter 'peran:pemilik' di Config/Routes.php. Semua aksi ubah memakai POST + CSRF.
- * Pemeriksaan foto (selesai / terlambat / denda) ada di kartu lain.
+ * Terima/tolak foto (Kartu 9); aturan dendanya ada di Libraries/PiketPemeriksaan.
  */
 class Piket extends BaseController
 {
@@ -130,6 +132,42 @@ class Piket extends BaseController
         }
 
         return redirect()->to('pemilik/piket')->with('sukses', 'Jadwal piket berhasil diperbarui.');
+    }
+
+    /** POST /pemilik/piket/{id}/terima */
+    public function terima(int $id): RedirectResponse
+    {
+        return $this->periksa(static function () use ($id): string {
+            (new PiketPemeriksaan())->terima($id);
+
+            return 'Foto diterima. Piket selesai.';
+        });
+    }
+
+    /** POST /pemilik/piket/{id}/tolak : catatan wajib. */
+    public function tolak(int $id): RedirectResponse
+    {
+        $catatan = trim((string) $this->request->getPost('catatan'));
+        if (mb_strlen($catatan) > 200) {
+            return redirect()->to('pemilik/piket')->with('gagal', 'Catatan maksimal 200 karakter.');
+        }
+
+        return $this->periksa(static fn (): string => (new PiketPemeriksaan())->tolak($id, $catatan)
+            ? 'Foto ditolak. Penghuni bisa mengirim ulang hari ini.'
+            : 'Foto ditolak. Hari piket sudah lewat, tagihan denda dibuat.');
+    }
+
+    private function periksa(callable $aksi): RedirectResponse
+    {
+        try {
+            return redirect()->to('pemilik/piket')->with('sukses', $aksi());
+        } catch (DomainException $e) {
+            return redirect()->to('pemilik/piket')->with('gagal', $e->getMessage());
+        } catch (Throwable $e) {
+            log_message('error', 'Periksa piket gagal: ' . $e->getMessage());
+
+            return redirect()->to('pemilik/piket')->with('gagal', 'Gagal menyimpan. Tidak ada data yang berubah, coba lagi.');
+        }
     }
 
     /** GET /pemilik/piket/{id}/foto: foto bukti, hanya untuk pemilik. */

@@ -50,6 +50,9 @@ $maksMb = PiketAturan::FOTO_MAKS_BYTE / 1024 / 1024;
                             <td><?= esc($p['area']) ?></td>
                             <td><span class="lencana <?= PiketAturan::LENCANA[$p['status_piket']] ?? 'lencana-abu' ?>"><?= esc(PiketAturan::STATUS[$p['status_piket']] ?? $p['status_piket']) ?></span></td>
                             <td style="min-width: 240px;">
+                                <?php if (! empty($p['catatan_admin']) && empty($p['foto_piket'])): ?>
+                                    <div class="teks-kecil mb-1">Catatan: <?= esc($p['catatan_admin']) ?></div>
+                                <?php endif; ?>
                                 <?php if ($boleh): ?>
                                     <form action="<?= site_url('penghuni/piket/' . $p['id_piket'] . '/foto') ?>" method="post" enctype="multipart/form-data">
                                         <?= csrf_field() ?>

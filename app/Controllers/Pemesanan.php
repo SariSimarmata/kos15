@@ -82,6 +82,7 @@ class Pemesanan extends BaseController
 
         $idKamar = (int) $this->request->getPost('id_kamar');
         $tanggal = (string) $this->request->getPost('tanggal_mulai_sewa');
+        $pakaiDp = (int) $this->request->getPost('pakai_dp') === 1 ? 1 : 0;
 
         // Kartu 3: paling cepat hari ini + 3 hari (WIB). Aturan sama dengan yang dipakai form.
         $alasanTanggal = PemesananAturan::alasanTanggalDitolak($tanggal);
@@ -125,6 +126,7 @@ class Pemesanan extends BaseController
                 'id_kamar'           => $idKamar,
                 'tanggal_mulai_sewa' => $tanggal,
                 'tanggal_pengajuan'  => date('Y-m-d H:i:s'),
+                'pakai_dp'           => $pakaiDp,
                 'status_pengajuan'   => 'pending',
             ]), 'simpan pemesanan');
             $idPemesanan = (int) $pemesananModel->getInsertID();
@@ -208,6 +210,14 @@ class Pemesanan extends BaseController
             return redirect()->to('pemilik/pemesanan')
                 ->with('gagal', 'Data calon penghuni atau kamar untuk ' . $nomor . ' tidak lengkap.');
         }
+        
+        $mulaiTanggal = (string) $pemesanan['tanggal_mulai_sewa'];
+        if (date('Y-m-d') >= $mulaiTanggal) {
+            return redirect()->to('pemilik/pemesanan')->with(
+                'gagal', 
+                'Tidak dapat disetujui karena tanggal mulai sewa sudah tiba atau terlewat (Batas bayar H-1 sudah habis). Silakan tolak pemesanan ini.'
+            );
+        }
 
         if ($calon['role'] !== 'calon_penghuni') {
             return redirect()->to('pemilik/pemesanan')->with(
@@ -221,10 +231,17 @@ class Pemesanan extends BaseController
 
         try {
             // 1. Kunci pemesanan: hanya satu permintaan yang boleh mengubah pending menjadi approved
+            $mulai = (string) $pemesanan['tanggal_mulai_sewa'];
+            $dtMulai = new \DateTimeImmutable($mulai . ' 00:00:00');
+            $dtSekarang = new \DateTimeImmutable();
+            $selisih = $dtSekarang->setTime(0,0,0)->diff($dtMulai)->days;
+
+            $pakaiDpBaru = (($dtMulai > $dtSekarang) && ($selisih <= 4)) ? 0 : (int) $pemesanan['pakai_dp'];
+
             $this->harusBerhasil($db->table('pemesanan')
                 ->where('id_pemesanan', $idPemesanan)
                 ->where('status_pengajuan', 'pending')
-                ->update(['status_pengajuan' => 'approved']), 'ubah status pemesanan');
+                ->update(['status_pengajuan' => 'approved', 'pakai_dp' => $pakaiDpBaru]), 'ubah status pemesanan');
             if ($db->affectedRows() !== 1) {
                 $db->transRollback();
 
@@ -256,6 +273,17 @@ class Pemesanan extends BaseController
                 'tanggal_berakhir' => $berakhir,
                 'status_sewa'      => 'menunggu_pembayaran',
             ]), 'buat sewa');
+            
+            // Tagihan dibuat saat penghuni memilih skema (DP 50% atau Lunas 100%) di halaman Tagihan.
+            // Batalkan pemesanan lain untuk kamar ini (mencegah overbooking menggantung)
+            $db->table('pemesanan')
+               ->where('id_kamar', (int) $pemesanan['id_kamar'])
+               ->where('status_pengajuan', 'pending')
+               ->where('id_pemesanan !=', $idPemesanan)
+               ->update([
+                   'status_pengajuan' => 'rejected',
+                   'alasan_penolakan' => 'Maaf, kamar ini baru saja disetujui untuk disewa oleh pengguna lain.'
+               ]);
 
             // 4. Peran calon menjadi penghuni
             $this->harusBerhasil($db->table('pengguna')
@@ -267,7 +295,7 @@ class Pemesanan extends BaseController
                 (int) $calon['id_pengguna'],
                 'Pemesanan ' . $nomor . ' untuk kamar ' . $kamar['nomor_kamar'] . ' disetujui. '
                 . 'Masa sewa ' . tanggal_indonesia($mulai) . ' sampai ' . tanggal_indonesia($berakhir)
-                . '. Silakan lanjut ke pembayaran.'
+                . '. Silakan buka menu Tagihan untuk memilih skema pembayaran (DP 50% atau Lunas).'
             );
 
             $db->transComplete();

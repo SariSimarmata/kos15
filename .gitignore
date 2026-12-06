@@ -128,3 +128,5 @@ _modules/*
 # Foto kamar hasil unggahan (Kartu 6), jangan ikut di-commit
 public/uploads/kamar/*
 !public/uploads/kamar/.gitkeep
+
+/writable/wa_*.txt

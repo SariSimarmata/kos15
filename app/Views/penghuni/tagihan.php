@@ -41,16 +41,22 @@ $namaPeriode = static function (?string $periode) use ($bulan): string {
 
             <div class="row g-3 mb-3">
                 <?php foreach (TagihanModel::SKEMA as $kunci => $labelSkema): ?>
-                    <?php $idRadio = 'skema_' . (int) $s['id_sewa'] . '_' . $kunci; ?>
+                    <?php
+                    $idRadio     = 'skema_' . (int) $s['id_sewa'] . '_' . $kunci;
+                    $dpTerkunci  = ($kunci === 'dp') && empty($s['boleh_dp']);
+                    ?>
                     <div class="col-md-6">
-                        <label class="kotak-ringkasan d-block h-100" for="<?= $idRadio ?>" style="cursor: pointer;">
+                        <label class="kotak-ringkasan d-block h-100 <?= $dpTerkunci ? 'opacity-50' : '' ?>" for="<?= $idRadio ?>" style="cursor: <?= $dpTerkunci ? 'not-allowed' : 'pointer' ?>;">
                             <span class="d-flex align-items-center gap-2 mb-2">
-                                <input type="radio" name="skema" id="<?= $idRadio ?>" value="<?= $kunci ?>" required>
+                                <input type="radio" name="skema" id="<?= $idRadio ?>" value="<?= $kunci ?>" <?= $dpTerkunci ? 'disabled' : 'required' ?> <?= (! empty($s['boleh_dp']) === false && $kunci === 'lunas') ? 'checked' : '' ?>>
                                 <span class="fw-semibold"><?= esc($labelSkema) ?></span>
                             </span>
+                            <?php if ($dpTerkunci): ?>
+                                <span class="teks-kecil text-danger d-block mb-1">Tidak tersedia karena tanggal mulai sewa sudah H-4 atau lebih dekat (wajib bayar penuh).</span>
+                            <?php endif; ?>
                             <?php foreach ($s['rencana'][$kunci] as $baris): ?>
                                 <span class="baris-info">
-                                    <span><?= esc(TagihanModel::JENIS[$baris['jenis_tagihan']]) ?>, jatuh tempo <?= esc(tanggal_indonesia($baris['tanggal_jatuh_tempo'])) ?></span>
+                                    <span><?= esc(TagihanModel::JENIS[$baris['jenis_tagihan']]) ?>, jatuh tempo <?= esc(tanggal_indonesia($baris['tanggal_jatuh_tempo'])) ?> (<?= esc(date('H:i', strtotime($baris['tanggal_jatuh_tempo']))) ?> WIB)</span>
                                     <span class="fw-semibold"><?= esc(rupiah($baris['jumlah_tagihan'])) ?></span>
                                 </span>
                             <?php endforeach; ?>

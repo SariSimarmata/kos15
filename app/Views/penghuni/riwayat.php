@@ -70,7 +70,8 @@ $sekarang = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->fo
                 <tbody>
                     <?php foreach ($riwayat as $b): ?>
                         <?php
-                        [$kelas, $teks] = $lencana[$b['status_pembayaran']] ?? ['lencana-abu', $b['status_pembayaran']];
+                        $tampil = \App\Models\PembayaranModel::statusTampil($b, $sekarang);
+                        [$kelas, $teks] = $lencana[$tampil] ?? ['lencana-abu', $tampil];
                         $waktu = $b['tanggal_bayar'] ?: $b['waktu_kedaluwarsa'];
 
                         // Tunai (Kartu 6): pengajuan menunggu konfirmasi pemilik, atau ditolak pemilik
