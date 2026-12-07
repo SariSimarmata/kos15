@@ -31,12 +31,8 @@ $grupMenu = [
         'pemilik/kamar'            => ['Katalog Kamar', 'bi-grid'],
         'pemilik/info-kos'         => ['Info Kos dan Tarif', 'bi-info-circle'],
         'pemilik/pengumuman'       => ['Pengumuman', 'bi-megaphone'],
-<<<<<<< HEAD
         'pemilik/aduan'            => ['Aduan', 'bi-chat-left-text'],
-=======
         'pemilik/whatsapp'         => ['WhatsApp Otomatis', 'bi-whatsapp'],
-        'pemilik/kerusakan'        => ['Status Kerusakan', 'bi-wrench'],
->>>>>>> origin/main
     ],
 ];
 
