@@ -29,7 +29,7 @@ $nAir          = $airTetap ? (int) $airBulan['jumlah_penanggung'] : (int) $jumla
 $dataLantai = [1 => [], 2 => []];
 foreach ([1, 2] as $l) {
     foreach ($perLantai[$l] as $b) {
-        $dataLantai[$l][] = ['nama' => $b['nama_penghuni'], 'kamar' => $b['nomor_kamar'], 'pos' => (int) $b['posisi']];
+        $dataLantai[$l][] = ['nama' => $b['nama_penghuni'], 'kamar' => $b['nomor_kamar'], 'pos' => (int) $b['posisi'], 'tamu' => (int) ($b['biaya_tamu'] ?? 0)];
     }
 }
 $bendera = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -53,6 +53,9 @@ $bendera = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 <div class="baris-info"><span>Listrik</span><span><?= esc(rupiah($r['listrik'])) ?></span></div>
                 <div class="baris-info"><span>Air</span><span><?= esc(rupiah($r['air'])) ?></span></div>
                 <div class="baris-info"><span>Sampah</span><span><?= esc(rupiah($r['sampah'])) ?></span></div>
+                <?php if (($r['pengunjung'] ?? 0) > 0): ?>
+                    <div class="baris-info"><span>Tamu menginap <?= (int) $r['malam_tamu'] ?> malam</span><span><?= esc(rupiah($r['pengunjung'])) ?></span></div>
+                <?php endif; ?>
                 <div class="baris-info fw-semibold"><span>Total, jatuh tempo <?= esc(tanggal_indonesia($r['tanggal_jatuh_tempo'])) ?></span><span><?= esc(rupiah($r['total'])) ?></span></div>
             </div>
         <?php endforeach; ?>
@@ -146,7 +149,7 @@ $bendera = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                     </div>
                     <div class="table-responsive">
                         <table class="tabel-kos">
-                            <thead><tr><th>Penghuni</th><th>Listrik</th><th>Air</th><th>Sampah</th></tr></thead>
+                            <thead><tr><th>Penghuni</th><th>Listrik</th><th>Air</th><th>Sampah</th><th>Tamu</th></tr></thead>
                             <tbody>
                                 <?php foreach ($penghuni as $b): ?>
                                     <tr>
@@ -155,8 +158,9 @@ $bendera = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                                             <td><?= esc(rupiah($b['tagihan_listrik'])) ?></td>
                                             <td><?= esc(rupiah($b['tagihan_air'])) ?></td>
                                             <td><?= esc(rupiah($b['tagihan_sampah'])) ?></td>
+                                            <td><?= esc(rupiah($b['tagihan_pengunjung'] ?? 0)) ?></td>
                                         <?php else: ?>
-                                            <td colspan="3"><span class="teks-kecil">Belum ditagih</span></td>
+                                            <td colspan="4"><span class="teks-kecil">Belum ditagih</span></td>
                                         <?php endif; ?>
                                     </tr>
                                 <?php endforeach; ?>
@@ -264,13 +268,14 @@ $bendera = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             daftar.forEach(function (p, i) {
                 var li = bagi(listrik.biaya, jumlah, i);
                 var ai = p.pos < nKos ? bagi(air.biaya, nKos, p.pos) : Math.floor(air.biaya / Math.max(1, nKos));
-                var total = li + ai + tarifSampah;
+                var tamu = p.tamu || 0;
+                var total = li + ai + tarifSampah + tamu;
                 jumlahTotal += total;
                 baris += '<tr><td><div class="fw-semibold">' + esc(p.nama) + '</div><div class="teks-kecil">Kamar ' + esc(p.kamar) + '</div></td>' +
-                    '<td>' + rp(li) + '</td><td>' + rp(ai) + '</td><td>' + rp(tarifSampah) + '</td>' +
+                    '<td>' + rp(li) + '</td><td>' + rp(ai) + '</td><td>' + rp(tarifSampah) + '</td><td>' + rp(tamu) + '</td>' +
                     '<td class="fw-semibold">' + rp(total) + '</td></tr>';
             });
-            box.innerHTML = '<table class="tabel-kos"><thead><tr><th>Penghuni</th><th>Listrik</th><th>Air</th><th>Sampah</th><th>Total</th></tr></thead><tbody>' +
+            box.innerHTML = '<table class="tabel-kos"><thead><tr><th>Penghuni</th><th>Listrik</th><th>Air</th><th>Sampah</th><th>Tamu</th><th>Total</th></tr></thead><tbody>' +
                 baris + '</tbody></table>' +
                 '<div class="teks-kecil mt-2">Listrik lantai ' + rp(listrik.biaya) + ' ÷ ' + jumlah + ' penghuni lantai. Air kos ' + rp(air.biaya) +
                 ' ÷ ' + nKos + ' penghuni kos. Perkiraan, angka akhir dihitung ulang saat tagihan dibuat.</div>';

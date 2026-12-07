@@ -236,6 +236,78 @@ class NotifikasiService
         return $this->notifikasi->kirim($idPenghuni, 'piket', PiketAturan::pesanJadwal($area, $tanggalPiket));
     }
 
+    /** Penghuni mendaftarkan tamu menginap; pemilik diberi tahu (KF-26). */
+    public function pengunjungBaru(string $namaPenghuni, string $nomorKamar, string $namaTamu, string $masuk, string $keluar, int $malam): int
+    {
+        return $this->keSemuaPemilik('pengunjung', $namaPenghuni . ' (Kamar ' . $nomorKamar . ') mendaftarkan tamu ' . $namaTamu
+            . ' menginap ' . (new DateTimeImmutable($masuk))->format('d/m/Y') . ' sampai ' . (new DateTimeImmutable($keluar))->format('d/m/Y')
+            . ' (' . $malam . ' malam).');
+    }
+
+    /** Pemilik menghapus kunjungan yang belum ditagih; penghuni diberi tahu. */
+    public function pengunjungDihapus(int $idPenghuni, string $namaTamu, string $masuk, string $alasan): int
+    {
+        return $this->notifikasi->kirim($idPenghuni, 'pengunjung', 'Kunjungan tamu ' . $namaTamu . ' tanggal '
+            . (new DateTimeImmutable($masuk))->format('d/m/Y') . ' dihapus oleh pemilik. Alasan: ' . $alasan);
+    }
+
+    /** Jadwal bergilir: satu notifikasi berisi semua jadwal satu penghuni. */
+    public function piketBergilir(int $idPenghuni, array $jadwal): int
+    {
+        return $this->notifikasi->kirim($idPenghuni, 'piket', PiketBergilir::pesanRingkas($jadwal));
+    }
+
+    /** Pemilik menghapus jadwal piket yang belum dikerjakan. */
+    public function piketDibatalkan(int $idPenghuni, string $area, string $tanggalPiket): int
+    {
+        return $this->notifikasi->kirim($idPenghuni, 'piket', 'Jadwal piket area ' . $area . ' tanggal '
+            . (new DateTimeImmutable($tanggalPiket))->format('d/m/Y') . ' dibatalkan oleh pemilik.');
+    }
+
+    /**
+     * Pengingat piket harian: H-1 (besok) dan hari H (hari ini) untuk piket berstatus terjadwal.
+     * Pesan yang persis sama untuk penerima yang sama tidak dikirim dua kali, jadi aman dijalankan berulang.
+     *
+     * @return array{dikirim: list<array>, dilewati: list<array>}
+     */
+    public function pengingatPiket(DateTimeImmutable $tanggal, bool $cobaSaja = false): array
+    {
+        $model  = model(\App\Models\PiketModel::class);
+        $hasil  = ['dikirim' => [], 'dilewati' => []];
+        $besok  = $tanggal->modify('+1 day')->format('Y-m-d');
+        $daftar = [
+            'H'   => $model->terjadwalPada($tanggal->format('Y-m-d')),
+            'H-1' => $model->terjadwalPada($besok),
+        ];
+
+        foreach ($daftar as $h => $piket) {
+            foreach ($piket as $p) {
+                $pesan = PiketAturan::pesanPengingat($h, (string) $p['area'], (string) $p['tanggal_piket']);
+                $baris = ['h' => $h, 'id_piket' => (int) $p['id_piket'], 'penghuni' => $p['nama'], 'area' => $p['area'], 'tanggal' => $p['tanggal_piket']];
+
+                $sudah = $this->notifikasi->builder()
+                    ->where('id_pengguna', (int) $p['id_pengguna'])
+                    ->where('jenis_notifikasi', 'piket')
+                    ->where('pesan', $pesan)
+                    ->countAllResults() > 0;
+                if ($sudah) {
+                    $hasil['dilewati'][] = $baris;
+
+                    continue;
+                }
+                if (! $cobaSaja) {
+                    // Uji --tanggal: waktu kirim ikut tanggal uji supaya urutan di lonceng masuk akal
+                    $sekarang = NotifikasiModel::sekarangWib();
+                    $waktu    = str_starts_with($sekarang, $tanggal->format('Y-m-d')) ? null : $tanggal->format('Y-m-d') . ' 07:00:00';
+                    $this->notifikasi->kirim((int) $p['id_pengguna'], 'piket', $pesan, null, null, $waktu);
+                }
+                $hasil['dikirim'][] = $baris;
+            }
+        }
+
+        return $hasil;
+    }
+
     // ------------------------------------------------------------------
     //  3. Halaman tujuan saat notifikasi diklik
     // ------------------------------------------------------------------
@@ -264,6 +336,7 @@ class NotifikasiService
                 'perpanjangan' => ['pemilik/perpanjangan', 'pemilik/penghuni'],
                 'aduan'        => ['pemilik/aduan'],
                 'piket'        => ['pemilik/piket'],
+                'pengunjung'   => ['pemilik/pengunjung'],
                 default        => ['pemilik/tagihan'],      // tagihan, denda, meteran
             },
             'penghuni' => match ($jenis) {
@@ -272,6 +345,7 @@ class NotifikasiService
                     : ['penghuni/tagihan'],
                 'aduan'        => ['penghuni/aduan/saya', 'penghuni/aduan'],
                 'piket'        => ['penghuni/piket'],
+                'pengunjung'   => ['penghuni/pengunjung'],
                 'perpanjangan' => ['penghuni/sewa'],
                 default        => ['penghuni/tagihan'],      // pemesanan disetujui -> lanjut bayar
             },

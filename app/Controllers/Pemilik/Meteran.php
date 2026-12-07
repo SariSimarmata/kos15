@@ -45,6 +45,19 @@ class Meteran extends BaseController
 
         $info = model(InfoKosModel::class)->ambil();
 
+        // Perkiraan biaya tamu menginap yang akan ikut tertagih bulan ini (yang belum punya tagihan)
+        $tamu = model(\App\Models\KunjunganMenginapModel::class)->belumDitagih(
+            array_map('intval', array_column($semua, 'id_sewa')),
+            (new \DateTimeImmutable($periode . '-01'))->format('Y-m-t')
+        );
+        foreach ($perLantai as $l => $daftar) {
+            foreach ($daftar as $i => $b) {
+                $malam = $tamu[(int) $b['id_sewa']]['malam'] ?? 0;
+                $perLantai[$l][$i]['malam_tamu'] = $malam;
+                $perLantai[$l][$i]['biaya_tamu'] = \App\Libraries\PengunjungAturan::biaya($malam, (float) $info['tarif_menginap_per_hari']);
+            }
+        }
+
         return view('pemilik/meteran/form', [
             'judul'       => 'Input Meteran Bulanan',
             'periode'     => $periode,
@@ -104,7 +117,7 @@ class Meteran extends BaseController
                 model(NotifikasiModel::class)->kirim(
                     $t['id_pengguna'],
                     'tagihan',
-                    'Tagihan listrik, air & sampah ' . $namaPeriode . ' kamar ' . $t['kamar'] . ' sebesar ' . rupiah($t['total'])
+                    'Tagihan listrik, air & sampah' . ($t['pengunjung'] > 0 ? ' + tamu menginap ' . $t['malam_tamu'] . ' malam' : '') . ' ' . $namaPeriode . ' kamar ' . $t['kamar'] . ' sebesar ' . rupiah($t['total'])
                     . ' jatuh tempo ' . tanggal_indonesia($t['tanggal_jatuh_tempo']) . '.',
                     $t['id_tagihan']
                 );

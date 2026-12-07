@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Libraries\PengunjungAturan;
 use CodeIgniter\Model;
 use DateTimeImmutable;
 use DomainException;
@@ -167,7 +168,7 @@ class TagihanBulananModel extends Model
 
         return $this->db->table('sewa s')
             ->select('s.id_sewa, s.tanggal_mulai, s.tanggal_berakhir, m.id_pengguna, p.nama AS nama_penghuni, '
-                . 'k.nomor_kamar, k.lantai, tb.id_tagih_bulanan, tb.tagihan_listrik, tb.tagihan_air, tb.tagihan_sampah, '
+                . 'k.nomor_kamar, k.lantai, tb.id_tagih_bulanan, tb.tagihan_listrik, tb.tagihan_air, tb.tagihan_sampah, tb.tagihan_pengunjung, '
                 . 'tb.id_tagihan, '
                 . '(SELECT x.tagihan_sampah FROM tagihan_bulanan x WHERE x.id_sewa = s.id_sewa '
                 . 'ORDER BY x.periode DESC LIMIT 1) AS sampah_terakhir', false)
@@ -208,7 +209,12 @@ class TagihanBulananModel extends Model
         if ($listrik < 0 || $air < 0 || $sampah < 0) {
             throw new DomainException('Nominal tagihan tidak boleh negatif.');
         }
-        $total = $listrik + $air + $sampah;
+        $akhirBulan = (new DateTimeImmutable($periode . '-01'))->format('Y-m-t');
+        $kunjungan  = model(KunjunganMenginapModel::class);
+        $tamuSewa   = $kunjungan->belumDitagih([$idSewa], $akhirBulan)[$idSewa] ?? ['id' => [], 'malam' => 0];
+        $biayaTamu  = PengunjungAturan::biaya($tamuSewa['malam'], (float) model(InfoKosModel::class)->ambil()['tarif_menginap_per_hari']);
+
+        $total = $listrik + $air + $sampah + $biayaTamu;
         if ($total <= 0) {
             throw new DomainException('Total tagihan nol, tidak ada yang perlu ditagihkan.');
         }
@@ -234,10 +240,13 @@ class TagihanBulananModel extends Model
                 'tagihan_listrik'    => $listrik,
                 'tagihan_air'        => $air,
                 'tagihan_sampah'     => $sampah,
-                'tagihan_pengunjung' => 0,
+                'tagihan_pengunjung' => $biayaTamu,
             ]);
             if ($idBulanan === false || (int) $idBulanan < 1) {
                 throw new RuntimeException('Gagal menyimpan rincian tagihan bulanan.');
+            }
+            if ($kunjungan->tautkan($tamuSewa['id'], (int) $idBulanan) !== count($tamuSewa['id'])) {
+                throw new RuntimeException('Kunjungan tamu berubah saat tagihan dibuat. Coba lagi.');
             }
 
             $tagihan  = model(TagihanModel::class);
@@ -448,13 +457,20 @@ class TagihanBulananModel extends Model
 
             $tagihanModel = model(TagihanModel::class);
 
+            // Tamu menginap yang belum ditagih dan sudah pulang paling lambat akhir bulan ini (bulan tanggal keluar)
+            $kunjungan = model(KunjunganMenginapModel::class);
+            $tamu      = $kunjungan->belumDitagih(array_map('intval', array_column($penghuni, 'id_sewa')), (new DateTimeImmutable($awalBulan))->format('Y-m-t'));
+            $tarifTamu = (float) model(InfoKosModel::class)->ambil()['tarif_menginap_per_hari'];
+
             foreach ($penghuni as $i => $b) {
                 $posisi       = array_search($b['id_sewa'], $urutanGlobal, false);
                 $bagianAir    = $airBagi[$posisi] ?? intdiv($airTotal, $nAir);
                 $bagianSampah = $sampahBagi[$posisi] ?? intdiv($sampahTotal, $nSampah);
 
-                $listrik = $listrikBagi[$i];
-                $total   = $listrik + $bagianAir + $bagianSampah;
+                $listrik    = $listrikBagi[$i];
+                $tamuSewa   = $tamu[(int) $b['id_sewa']] ?? ['id' => [], 'malam' => 0];
+                $bagianTamu = PengunjungAturan::biaya($tamuSewa['malam'], $tarifTamu);
+                $total      = $listrik + $bagianAir + $bagianSampah + $bagianTamu;
                 if ($total <= 0) {
                     throw new DomainException('Total tagihan ' . $b['nama_penghuni'] . ' nol, tidak ada yang perlu ditagihkan.');
                 }
@@ -466,10 +482,13 @@ class TagihanBulananModel extends Model
                     'tagihan_listrik'    => $listrik,
                     'tagihan_air'        => $bagianAir,
                     'tagihan_sampah'     => $bagianSampah,
-                    'tagihan_pengunjung' => 0,
+                    'tagihan_pengunjung' => $bagianTamu,
                 ]);
                 if ($idBulanan === false || (int) $idBulanan < 1) {
                     throw new RuntimeException('Gagal menyimpan rincian tagihan bulanan.');
+                }
+                if ($kunjungan->tautkan($tamuSewa['id'], (int) $idBulanan) !== count($tamuSewa['id'])) {
+                    throw new RuntimeException('Kunjungan tamu berubah saat tagihan dibuat. Coba lagi.');
                 }
 
                 $idTagihan = $tagihanModel->insert([
@@ -498,6 +517,8 @@ class TagihanBulananModel extends Model
                     'listrik'             => $listrik,
                     'air'                 => $bagianAir,
                     'sampah'              => $bagianSampah,
+                    'pengunjung'          => $bagianTamu,
+                    'malam_tamu'          => $tamuSewa['malam'],
                     'total'               => $total,
                     'jumlah_tagihan'      => $total,
                     'tanggal_jatuh_tempo' => $jatuhTempo,

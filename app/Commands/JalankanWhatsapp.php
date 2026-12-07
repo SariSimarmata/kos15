@@ -78,6 +78,13 @@ class JalankanWhatsapp extends BaseCommand
             CLI::write($this->stempel() . ' Pengingat dibuat: ' . count($hasil['pengingat']['dikirim'])
                 . ', dilewati (sudah ada): ' . count($hasil['pengingat']['dilewati']) . '.', 'yellow');
         }
+        if (($hasil['galat_piket'] ?? null) !== null) {
+            CLI::error($this->stempel() . ' Piket harian gagal: ' . $hasil['galat_piket'] . ' (dicoba lagi menit depan)');
+        }
+        if (($hasil['piket'] ?? null) !== null) {
+            CLI::write($this->stempel() . ' Piket harian: denda ' . count($hasil['piket']['denda'])
+                . ', pengingat ' . count($hasil['piket']['pengingat']['dikirim']) . '.', 'yellow');
+        }
 
         $a = $hasil['antrean'];
         if (! ($a['siap'] ?? true)) {

@@ -13,10 +13,13 @@ use Throwable;
  *   1. Pada atau sesudah jam pengingat (info_kos.jam_pengingat, WIB) dan BELUM dijalankan hari ini,
  *      membuat pengingat tagihan H-n (NotifikasiService::pengingatTagihan).
  *      Bila komputer baru menyala sesudah jam itu, pengingat hari ini tetap dibuat pada tik pertama.
- *   2. Mengirim antrean WhatsApp (WhatsappService::prosesAntrean).
+ *   2. Pada waktu yang sama, sekali sehari, menjalankan tugas piket harian (PiketHarian):
+ *      denda piket yang terlewat dan pengingat piket hari ini serta besok.
+ *   3. Mengirim antrean WhatsApp (WhatsappService::prosesAntrean).
  *
  * Dua berkas kecil di writable/ menyimpan keadaannya (tanpa tabel baru):
  *   wa_pengingat_terakhir.txt   tanggal (Y-m-d) terakhir pengingat berhasil dibuat
+ *   piket_harian_terakhir.txt   tanggal (Y-m-d) terakhir tugas piket harian berhasil dijalankan
  *   wa_detak.txt                waktu tik terakhir, dipakai halaman WhatsApp untuk menunjukkan penjadwal hidup atau mati
  */
 class PenjadwalWhatsapp
@@ -53,7 +56,7 @@ class PenjadwalWhatsapp
     }
 
     /**
-     * @return array{jam: string, pengingat: array|null, galat_pengingat: string|null, antrean: array}
+     * @return array{jam: string, pengingat: array|null, galat_pengingat: string|null, piket: array|null, galat_piket: string|null, antrean: array}
      */
     public function tik(?DateTimeImmutable $kini = null): array
     {
@@ -61,7 +64,7 @@ class PenjadwalWhatsapp
         $this->catatDetak($kini);
 
         $jam   = (string) model(InfoKosModel::class)->ambil()['jam_pengingat'];
-        $hasil = ['jam' => $jam, 'pengingat' => null, 'galat_pengingat' => null, 'antrean' => []];
+        $hasil = ['jam' => $jam, 'pengingat' => null, 'galat_pengingat' => null, 'piket' => null, 'galat_piket' => null, 'antrean' => []];
 
         if (self::waktunyaPengingat($kini, $jam, $this->hariTerakhir())) {
             try {
@@ -71,6 +74,16 @@ class PenjadwalWhatsapp
                 // Tidak dicatat sebagai selesai, jadi dicoba lagi pada tik berikutnya. Antrean tetap diproses.
                 log_message('error', 'Pengingat otomatis gagal: ' . $e->getMessage());
                 $hasil['galat_pengingat'] = $e->getMessage();
+            }
+        }
+
+        if (self::waktunyaPengingat($kini, $jam, $this->baca('piket_harian_terakhir.txt'))) {
+            try {
+                $hasil['piket'] = (new PiketHarian())->jalankan($kini);
+                $this->tulis('piket_harian_terakhir.txt', $kini->format('Y-m-d'));
+            } catch (Throwable $e) {
+                log_message('error', 'Piket harian otomatis gagal: ' . $e->getMessage());
+                $hasil['galat_piket'] = $e->getMessage();
             }
         }
 
