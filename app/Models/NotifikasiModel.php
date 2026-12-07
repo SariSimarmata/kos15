@@ -37,7 +37,7 @@ class NotifikasiModel extends Model
     /** Jenis notifikasi yang diizinkan (sama dengan ENUM jenis_notifikasi). */
     public const JENIS = [
         'tagihan', 'denda', 'pembayaran', 'aduan',
-        'pemesanan', 'piket', 'perpanjangan', 'meteran',
+        'pemesanan', 'piket', 'perpanjangan', 'meteran', 'pengunjung',
     ];
 
     /** Jenis yang boleh membawa id_tagihan. */

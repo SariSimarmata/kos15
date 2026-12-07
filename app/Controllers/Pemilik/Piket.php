@@ -5,6 +5,7 @@ namespace App\Controllers\Pemilik;
 use App\Controllers\BaseController;
 use App\Libraries\NotifikasiService;
 use App\Libraries\PiketAturan;
+use App\Libraries\PiketBergilir;
 use App\Libraries\PiketPemeriksaan;
 use App\Models\PiketModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -132,6 +133,203 @@ class Piket extends BaseController
         }
 
         return redirect()->to('pemilik/piket')->with('sukses', 'Jadwal piket berhasil diperbarui.');
+    }
+
+    // ------------------------------------------------------------------
+    //  Jadwal bergilir otomatis
+    // ------------------------------------------------------------------
+
+    /** GET /pemilik/piket/bergilir */
+    public function bergilir()
+    {
+        $besok = (new \DateTimeImmutable(PiketAturan::hariIni()))->modify('+1 day')->format('Y-m-d');
+
+        return view('pemilik/piket/bergilir', [
+            'judul'  => 'Jadwal Piket Bergilir',
+            'input'  => [
+                'tanggal_mulai' => $besok,
+                'jumlah_hari'   => 7,
+                'hari'          => array_keys(PiketBergilir::NAMA_HARI),
+                'area'          => array_map(static fn ($l) => implode("\n", $l), PiketBergilir::AREA_BAWAAN),
+            ],
+            'rencana' => null,
+            'errors'  => [],
+        ]);
+    }
+
+    /** POST /pemilik/piket/bergilir/pratinjau : tampilkan susunan tanpa menyimpan. */
+    public function bergilirPratinjau()
+    {
+        [$input, $errors] = $this->bacaInputBergilir();
+
+        return view('pemilik/piket/bergilir', [
+            'judul'   => 'Jadwal Piket Bergilir',
+            'input'   => $input,
+            'rencana' => $errors === [] ? $this->rencanaBergilir($input) : null,
+            'errors'  => $errors,
+        ]);
+    }
+
+    /** POST /pemilik/piket/bergilir/simpan : susun ulang dari input yang sama lalu simpan. */
+    public function bergilirSimpan(): RedirectResponse
+    {
+        [$input, $errors] = $this->bacaInputBergilir();
+        if ($errors !== []) {
+            return redirect()->to('pemilik/piket/bergilir')->with('gagal', implode(' ', $errors));
+        }
+
+        $rencana = $this->rencanaBergilir($input);
+        if ($rencana['jadwal'] === []) {
+            return redirect()->to('pemilik/piket')->with('gagal', 'Tidak ada jadwal baru. Semua area pada tanggal itu sudah terjadwal atau belum ada penghuni aktif.');
+        }
+
+        $db = db_connect();
+        $db->transBegin();
+        try {
+            foreach ($rencana['jadwal'] as $j) {
+                $db->table('piket')->insert([
+                    'id_sewa'       => $j['id_sewa'],
+                    'area'          => $j['area'],
+                    'tanggal_piket' => $j['tanggal'],
+                    'status_piket'  => 'terjadwal',
+                ]);
+            }
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('insert jadwal bergilir gagal');
+            }
+            $db->transCommit();
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Simpan jadwal bergilir gagal: ' . $e->getMessage());
+
+            return redirect()->to('pemilik/piket/bergilir')->with('gagal', 'Gagal menyimpan. Tidak ada jadwal yang dibuat, coba lagi.');
+        }
+
+        // Satu notifikasi per penghuni berisi semua jadwalnya, supaya WhatsApp tidak banjir.
+        $perOrang = [];
+        foreach ($rencana['jadwal'] as $j) {
+            $perOrang[$j['id_pengguna']][] = $j;
+        }
+        foreach ($perOrang as $idPengguna => $daftar) {
+            try {
+                (new NotifikasiService())->piketBergilir((int) $idPengguna, $daftar);
+            } catch (Throwable $e) {
+                log_message('error', 'Notifikasi jadwal bergilir gagal: ' . $e->getMessage());
+            }
+        }
+
+        return redirect()->to('pemilik/piket')->with('sukses', count($rencana['jadwal']) . ' jadwal piket bergilir dibuat untuk '
+            . count($perOrang) . ' penghuni.');
+    }
+
+    /** POST /pemilik/piket/{id}/hapus : hanya jadwal yang belum dikirimi foto. */
+    public function hapus(int $id): RedirectResponse
+    {
+        $piket = $this->cari($id);
+        if (! PiketAturan::bolehUbahJadwal($piket['status_piket'])) {
+            return redirect()->to('pemilik/piket')->with('gagal', 'Jadwal yang fotonya sudah dikirim atau sudah didenda tidak bisa dihapus.');
+        }
+
+        try {
+            if (! model(PiketModel::class)->hapusTerjadwal($id)) {
+                return redirect()->to('pemilik/piket')->with('gagal', 'Jadwal tidak dihapus karena penghuni baru saja mengirim foto.');
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'Hapus piket ' . $id . ' gagal: ' . $e->getMessage());
+
+            return redirect()->to('pemilik/piket')->with('gagal', 'Gagal menghapus. Tidak ada data yang berubah, coba lagi.');
+        }
+
+        // Penghuni hanya diberi tahu jika jadwalnya belum lewat.
+        if ($piket['tanggal_piket'] >= PiketAturan::hariIni()) {
+            try {
+                (new NotifikasiService())->piketDibatalkan((int) $piket['id_pengguna'], (string) $piket['area'], (string) $piket['tanggal_piket']);
+            } catch (Throwable $e) {
+                log_message('error', 'Notifikasi hapus piket gagal: ' . $e->getMessage());
+            }
+        }
+
+        return redirect()->to('pemilik/piket')->with('sukses', 'Jadwal piket ' . $piket['nama'] . ' tanggal '
+            . tanggal_indonesia($piket['tanggal_piket']) . ' dihapus.');
+    }
+
+    /**
+     * Baca dan periksa input form bergilir.
+     *
+     * @return array{0: array, 1: list<string>} [input yang sudah dirapikan, daftar galat]
+     */
+    private function bacaInputBergilir(): array
+    {
+        $errors = [];
+        $mulai  = (string) $this->request->getPost('tanggal_mulai');
+        $jumlah = (int) $this->request->getPost('jumlah_hari');
+        $hari   = array_values(array_unique(array_filter(
+            array_map('intval', (array) $this->request->getPost('hari')),
+            static fn ($h) => $h >= 1 && $h <= 7
+        )));
+        sort($hari);
+
+        $area = [];
+        foreach (array_keys(PiketBergilir::KELOMPOK) as $k) {
+            $area[$k] = (string) $this->request->getPost('area_' . $k);
+        }
+
+        $cek = \DateTimeImmutable::createFromFormat('!Y-m-d', $mulai);
+        if ($cek === false || $cek->format('Y-m-d') !== $mulai) {
+            $errors[] = 'Tanggal mulai tidak valid.';
+        } elseif ($mulai < PiketAturan::hariIni()) {
+            $errors[] = 'Tanggal mulai tidak boleh sebelum hari ini.';
+        }
+        if ($jumlah < 1 || $jumlah > PiketBergilir::HARI_MAKS) {
+            $errors[] = 'Lama jadwal 1 sampai ' . PiketBergilir::HARI_MAKS . ' hari.';
+        }
+        if ($hari === []) {
+            $errors[] = 'Pilih minimal satu hari piket.';
+        }
+
+        $adaArea = false;
+        foreach ($area as $k => $teks) {
+            $daftar = PiketBergilir::uraiArea($teks);
+            if (count($daftar) > PiketBergilir::AREA_MAKS_PER) {
+                $errors[] = 'Area ' . mb_strtolower(PiketBergilir::KELOMPOK[$k]) . ' maksimal ' . PiketBergilir::AREA_MAKS_PER . '.';
+            }
+            foreach ($daftar as $a) {
+                $panjang = mb_strlen($a);
+                if ($panjang < PiketAturan::AREA_MIN || $panjang > PiketAturan::AREA_MAKS) {
+                    $errors[] = 'Nama area "' . $a . '" harus ' . PiketAturan::AREA_MIN . ' sampai ' . PiketAturan::AREA_MAKS . ' karakter.';
+                }
+            }
+            $adaArea = $adaArea || $daftar !== [];
+        }
+        if (! $adaArea) {
+            $errors[] = 'Isi minimal satu area.';
+        }
+
+        return [['tanggal_mulai' => $mulai, 'jumlah_hari' => $jumlah, 'hari' => $hari, 'area' => $area], $errors];
+    }
+
+    /** Susun jadwal dari input (tanpa menyimpan). */
+    private function rencanaBergilir(array $input): array
+    {
+        $tanggal = PiketBergilir::tanggal($input['tanggal_mulai'], $input['jumlah_hari'], $input['hari']);
+        $area    = array_map([PiketBergilir::class, 'uraiArea'], $input['area']);
+        if ($tanggal === []) {
+            return ['jadwal' => [], 'dilewati' => [], 'kosong' => [], 'tanggal' => []];
+        }
+
+        $model = model(PiketModel::class);
+        $awal  = $tanggal[0];
+        $akhir = $tanggal[count($tanggal) - 1];
+        [$sudahAda, $sibuk] = $model->jadwalDalamRentang($awal, $akhir);
+
+        return PiketBergilir::susun(
+            $tanggal,
+            $area,
+            $model->penghuniBergilir($awal, $akhir),
+            $model->terakhirPerArea($awal),
+            $sudahAda,
+            $sibuk
+        ) + ['tanggal' => $tanggal];
     }
 
     /** POST /pemilik/piket/{id}/terima */

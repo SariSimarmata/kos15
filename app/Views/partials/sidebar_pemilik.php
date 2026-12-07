@@ -21,6 +21,7 @@ $grupMenu = [
         'pemilik/tagihan'          => ['Tagihan', 'bi-file-earmark-text'],
         'pemilik/meteran'          => ['Input Meteran', 'bi-speedometer2'],
         'pemilik/piket'            => ['Piket', 'bi-clipboard-check'],
+        'pemilik/pengunjung'       => ['Pengunjung Menginap', 'bi-door-open'],
     ],
     'LAPORAN' => [
         'pemilik/pemasukan'        => ['Pemasukan', 'bi-graph-up-arrow'],
@@ -43,6 +44,8 @@ try {
     $angkaMenu['pemilik/pemesanan'] = db_connect()->table('pemesanan')
         ->where('status_pengajuan', 'pending')
         ->countAllResults();
+    $angkaMenu['pemilik/pengunjung'] = model(\App\Models\KunjunganMenginapModel::class)
+        ->hitungPemilik(\App\Models\TagihanModel::hariIni())['menginap'];
     $angkaMenu['pemilik/piket'] = model(\App\Models\PiketModel::class)->hitungPerStatus()['menunggu_konfirmasi'];
     $angkaMenu['pemilik/aduan'] = model(\App\Models\AduanModel::class)->hitungPerStatus()['dilaporkan'];
     $angkaMenu['pemilik/konfirmasi-tunai'] = model(\App\Models\PembayaranModel::class)->jumlahTunaiMenunggu();

@@ -89,6 +89,15 @@ $routes->group('pemilik', ['filter' => 'peran:pemilik'], static function ($route
     // Kartu 9 (piket): terima atau tolak foto
     $routes->post('piket/(:num)/terima', 'Pemilik\Piket::terima/$1');
     $routes->post('piket/(:num)/tolak', 'Pemilik\Piket::tolak/$1');
+    // Jadwal piket bergilir otomatis per lantai, dan hapus jadwal yang belum dikerjakan
+    $routes->get('piket/bergilir', 'Pemilik\Piket::bergilir');
+    $routes->post('piket/bergilir/pratinjau', 'Pemilik\Piket::bergilirPratinjau');
+    $routes->post('piket/bergilir/simpan', 'Pemilik\Piket::bergilirSimpan');
+    $routes->post('piket/(:num)/hapus', 'Pemilik\Piket::hapus/$1');
+
+    // Pengunjung menginap: pantau semua tamu dan hapus kunjungan yang belum ditagih
+    $routes->get('pengunjung', 'Pemilik\Pengunjung::index');
+    $routes->post('pengunjung/(:num)/hapus', 'Pemilik\Pengunjung::hapus/$1');
 
     // Kartu 8: persetujuan pemesanan
     $routes->get('pemesanan', 'Pemesanan::daftar');
@@ -142,6 +151,11 @@ $routes->group('penghuni', ['filter' => 'peran:penghuni'], static function ($rou
     $routes->get('piket', 'Penghuni\Piket::index');
     $routes->post('piket/(:num)/foto', 'Penghuni\Piket::unggah/$1');
     $routes->get('piket/(:num)/foto', 'Penghuni\Piket::foto/$1');
+
+    // Pengunjung menginap (KF-26): daftar tamu, catat kunjungan, batalkan sebelum tamu datang
+    $routes->get('pengunjung', 'Penghuni\Pengunjung::index');
+    $routes->post('pengunjung', 'Penghuni\Pengunjung::simpan');
+    $routes->post('pengunjung/(:num)/batal', 'Penghuni\Pengunjung::batal/$1');
 });
 
 // Katalog publik (Kartu 7). Bisa dibuka tanpa login, jadi tanpa filter.

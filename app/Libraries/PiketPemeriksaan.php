@@ -101,6 +101,7 @@ class PiketPemeriksaan
             ->join('sewa s', 's.id_sewa = pk.id_sewa')
             ->join('pemesanan m', 'm.id_pemesanan = s.id_pemesanan')
             ->join('pengguna g', 'g.id_pengguna = m.id_pengguna')
+            ->where('s.status_sewa', 'aktif') // sewa yang belum lunas, selesai, atau batal tidak didenda
             ->where('pk.status_piket', 'terjadwal')
             ->where('pk.id_tagihan', null)
             ->where('pk.foto_piket', null)

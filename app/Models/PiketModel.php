@@ -121,6 +121,101 @@ class PiketModel extends Model
         return null;
     }
 
+    // ------------------------------------------------------------------
+    //  Jadwal bergilir
+    // ------------------------------------------------------------------
+
+    /**
+     * Penghuni yang sewanya aktif dan masih berjalan pada rentang tanggal, beserta lantai kamarnya.
+     * Masa sewa per tanggal dicek lagi oleh PiketBergilir.
+     */
+    public function penghuniBergilir(string $mulai, string $akhir): array
+    {
+        return $this->db->table('sewa s')
+            ->select('s.id_sewa, s.tanggal_mulai, s.tanggal_berakhir, g.id_pengguna, g.nama, k.nomor_kamar, k.lantai')
+            ->join('pemesanan m', 'm.id_pemesanan = s.id_pemesanan')
+            ->join('pengguna g', 'g.id_pengguna = m.id_pengguna')
+            ->join('kamar k', 'k.id_kamar = m.id_kamar')
+            ->where('s.status_sewa', 'aktif')
+            ->where('s.tanggal_mulai <=', $akhir)
+            ->where('s.tanggal_berakhir >', $mulai)
+            ->orderBy('k.nomor_kamar', 'ASC')
+            ->get()->getResultArray();
+    }
+
+    /**
+     * Orang terakhir yang mendapat tiap area sebelum $sebelum, supaya putaran berlanjut.
+     *
+     * @return array<string, int> mb_strtolower(area) => id_sewa
+     */
+    public function terakhirPerArea(string $sebelum): array
+    {
+        $baris = $this->db->table('piket')
+            ->select('id_sewa, area, tanggal_piket, id_piket')
+            ->where('tanggal_piket <', $sebelum)
+            ->orderBy('tanggal_piket', 'ASC')
+            ->orderBy('id_piket', 'ASC')
+            ->get()->getResultArray();
+
+        $hasil = [];
+        foreach ($baris as $r) {
+            $hasil[mb_strtolower(trim($r['area']))] = (int) $r['id_sewa']; // baris terakhir menimpa yang lama
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Jadwal yang sudah ada pada rentang tanggal.
+     *
+     * @return array{0: array<string, true>, 1: array<string, array<int, true>>}
+     *   [kunci(area, tanggal) => true, tanggal => [id_sewa => true]]
+     */
+    public function jadwalDalamRentang(string $mulai, string $akhir): array
+    {
+        $baris = $this->db->table('piket')
+            ->select('id_sewa, area, tanggal_piket')
+            ->where('tanggal_piket >=', $mulai)
+            ->where('tanggal_piket <=', $akhir)
+            ->get()->getResultArray();
+
+        $sudahAda = [];
+        $sibuk    = [];
+        foreach ($baris as $r) {
+            $sudahAda[\App\Libraries\PiketBergilir::kunci($r['area'], $r['tanggal_piket'])] = true;
+            $sibuk[substr($r['tanggal_piket'], 0, 10)][(int) $r['id_sewa']]               = true;
+        }
+
+        return [$sudahAda, $sibuk];
+    }
+
+    /**
+     * Hapus jadwal yang belum dikerjakan. Syarat status ikut di WHERE,
+     * jadi jadwal yang fotonya baru saja dikirim tidak ikut terhapus.
+     */
+    public function hapusTerjadwal(int $idPiket): bool
+    {
+        $this->db->table('piket')
+            ->where('id_piket', $idPiket)
+            ->where('status_piket', 'terjadwal')
+            ->where('foto_piket', null)
+            ->where('id_tagihan', null)
+            ->delete();
+
+        return $this->db->affectedRows() === 1;
+    }
+
+    /** Piket berstatus terjadwal pada satu tanggal (hanya sewa aktif), untuk pengingat harian. */
+    public function terjadwalPada(string $tanggal): array
+    {
+        return $this->dasar()
+            ->where('s.status_sewa', 'aktif')
+            ->where('pk.status_piket', 'terjadwal')
+            ->where('pk.tanggal_piket', $tanggal)
+            ->orderBy('k.nomor_kamar', 'ASC')
+            ->get()->getResultArray();
+    }
+
     /**
      * Catat foto dan waktu kirim, ubah status ke menunggu_konfirmasi.
      * Syarat status 'terjadwal' ikut di klausa WHERE, jadi dua kiriman bersamaan

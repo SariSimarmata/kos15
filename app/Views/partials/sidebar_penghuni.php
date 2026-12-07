@@ -2,7 +2,7 @@
 /*
  * Sidebar penghuni, sesuai desain "Halaman Penghuni" (gaya sama dengan sidebar pemilik).
  * Format: 'url relatif' => [label, ikon Bootstrap Icons, awalan URL lain yang ikut membuat menu aktif]
- * Piket dan Menginap (penghuni/piket, penghuni/pengunjung) halamannya dibuat di kartu masing-masing.
+ * Piket (penghuni/piket) dan Menginap (penghuni/pengunjung) sudah punya halaman masing-masing.
  */
 $grupMenu = [
     'UTAMA' => [

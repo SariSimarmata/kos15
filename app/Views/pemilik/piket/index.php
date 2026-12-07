@@ -13,11 +13,16 @@ $total = array_sum($jumlah);
 <div class="header-halaman d-flex flex-wrap justify-content-between align-items-end gap-3">
     <div>
         <h1 class="judul-halaman mb-1">Piket</h1>
-        <p class="mb-0">Jadwalkan piket penghuni dan lihat foto bukti yang dikirim dari kamera ponsel.</p>
+        <p class="mb-0">Jadwalkan piket penghuni secara bergilir dan periksa foto bukti yang dikirim dari kamera ponsel.</p>
     </div>
-    <a href="<?= site_url('pemilik/piket/tambah') ?>" class="btn btn-primary">
-        <i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah Jadwal
-    </a>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="<?= site_url('pemilik/piket/tambah') ?>" class="btn btn-outline-primary">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Tambah Satu Jadwal
+        </a>
+        <a href="<?= site_url('pemilik/piket/bergilir') ?>" class="btn btn-primary">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Jadwal Bergilir
+        </a>
+    </div>
 </div>
 
 <div class="card kartu-panel">
@@ -86,6 +91,11 @@ $total = array_sum($jumlah);
                                 <?php endif; ?>
                                 <?php if ($p['status_piket'] === 'terjadwal'): ?>
                                     <a href="<?= site_url('pemilik/piket/' . $p['id_piket'] . '/ubah') ?>" class="btn btn-sm btn-outline-primary">Ubah</a>
+                                    <form action="<?= site_url('pemilik/piket/' . $p['id_piket'] . '/hapus') ?>" method="post" class="d-inline"
+                                        onsubmit="return confirm('Hapus jadwal piket <?= esc($p['nama'], 'js') ?> tanggal <?= esc(tanggal_indonesia($p['tanggal_piket']), 'js') ?>?');">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Hapus</button>
+                                    </form>
                                 <?php endif; ?>
                             </td>
                         </tr>

@@ -117,6 +117,20 @@ final class PiketAturan
             . ' pada ' . (new DateTimeImmutable($waktuKirim))->format('d/m/Y H:i') . ' WIB. Menunggu konfirmasi.';
     }
 
+    /**
+     * Pesan pengingat piket. Isinya tetap untuk piket yang sama, dipakai juga untuk cek supaya tidak dobel.
+     *
+     * @param string $h 'H' (hari ini) atau 'H-1' (besok)
+     */
+    public static function pesanPengingat(string $h, string $area, string $tanggalPiket): string
+    {
+        $tgl = (new DateTimeImmutable($tanggalPiket))->format('d/m/Y');
+
+        return $h === 'H'
+            ? 'Hari ini (' . $tgl . ') kamu piket area ' . $area . '. Kirim foto bukti dari kamera sebelum pukul 23.59 WIB supaya tidak kena denda.'
+            : 'Besok (' . $tgl . ') kamu piket area ' . $area . '. Foto bukti dikirim dari kamera pada hari piket.';
+    }
+
     /** Pesan notifikasi untuk penghuni saat dijadwalkan piket. */
     public static function pesanJadwal(string $area, string $tanggalPiket): string
     {
